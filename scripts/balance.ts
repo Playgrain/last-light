@@ -1,0 +1,46 @@
+/** Prints how long bots of different skill survive. Run with: npm run balance */
+import { Bot } from '../tests/bot.ts';
+import { World } from '../src/sim/world.ts';
+
+const RUNS = 60;
+const CAP = 480; // s
+
+const skills: [name: string, aimError: number, fireRange: number][] = [
+  ['rookie', 0.16, 420],
+  ['average', 0.09, 340],
+  ['good', 0.05, 280],
+  ['perfect', 0, 240],
+];
+
+for (const [name, aimError, fireRange] of skills) {
+  const times: number[] = [];
+  const causes: Record<string, number> = {};
+  let shots = 0;
+  let hits = 0;
+  let kills = 0;
+  let embers = 0;
+  for (let seed = 1; seed <= RUNS; seed++) {
+    const w = new World(seed);
+    const bot = new Bot(seed, aimError, fireRange);
+    while (w.player.alive && w.time < CAP) {
+      bot.drive(w);
+      w.step();
+      for (const e of w.events) {
+        if (e.type === 'shot') shots++;
+        if (e.type === 'hit' || e.type === 'kill') hits++;
+      }
+      w.events.length = 0;
+    }
+    times.push(w.time);
+    kills += w.kills;
+    embers += w.embersTaken;
+    const cause = w.player.alive ? 'survived' : w.deathCause;
+    causes[cause] = (causes[cause] ?? 0) + 1;
+  }
+  times.sort((a, b) => a - b);
+  const at = (q: number) => times[Math.floor(q * (RUNS - 1))]!.toFixed(0).padStart(4);
+  console.log(
+    `${name.padEnd(8)} time p10/50/90: ${at(0.1)}${at(0.5)}${at(0.9)} s  accuracy ${((hits / shots) * 100).toFixed(0)}%` +
+      `  kills ${(kills / RUNS).toFixed(0)}  embers taken ${((embers / kills) * 100).toFixed(0)}%  ends ${JSON.stringify(causes)}`,
+  );
+}
