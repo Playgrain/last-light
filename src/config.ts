@@ -45,6 +45,48 @@ export const PLAYER = {
   hurtPush: 420, // u/s
 };
 
+/** The second chance when light reaches 0. */
+export const LAST_LIGHT = {
+  time: 6, // s to reach an ember, includes the invulnerable part
+  timeLostPerUse: 1, // s less for each earlier use in the same run
+  timeMin: 3, // s
+  invulnerable: 1, // s
+  speed: 1.15, // movement speed multiplier
+  sparkRadius: 46, // u, lantern radius in this state
+  relight: 20, // light after collecting an ember
+  emberRange: 500, // u, an ember is created if none is this close
+  emberMin: 300, // u, distance of the created ember
+  emberMax: 450, // u
+  burstRadius: 230, // u, relighting pushes enemies this close
+  burstPush: 900, // u/s
+};
+
+export const DASH = {
+  cost: 4, // light
+  distance: 150, // u
+  time: 0.15, // s, invulnerable throughout
+  cooldown: 1.2, // s
+  buffer: 0.15, // s, a press this early still counts when the cooldown ends
+};
+
+export const FLARE = {
+  cost: 25, // light
+  damage: 4, // hp
+  radius: 260, // u
+  push: 800, // u/s
+  cooldown: 8, // s
+  buffer: 0.15, // s
+};
+
+export const BLOOM = {
+  light: 12, // light restored
+  interval: 8, // s between blooms
+  max: 3, // count at once
+  minPlayerDistance: 350, // u
+  growTime: 1.2, // s until it can be collected
+  radius: 20, // u
+};
+
 export const SHOT = {
   cost: 1.5, // light
   rate: 4, // bolts per s
@@ -57,7 +99,7 @@ export const SHOT = {
 };
 
 export const EMBER = {
-  light: 6, // light restored. The brief says 4; bots starved at 4 without blooms (milestone 2)
+  light: 4, // light restored
   life: 10, // s
   blink: 3, // s, blinks for this long before vanishing
   magnetRadius: 70, // u
@@ -88,7 +130,7 @@ export const CAMERA = {
   leanMax: 70, // u
 };
 
-export type EnemyKind = 'shade';
+export type EnemyKind = 'shade' | 'moth' | 'lurker';
 
 export interface EnemyConfig {
   name: string; // shown on the game over screen
@@ -98,10 +140,45 @@ export interface EnemyConfig {
   damage: number; // light lost on hit
   embers: number; // count dropped
   radius: number; // u
+  firstSeen: number; // s
+  weight: number; // relative spawn chance once unlocked
+  flies: boolean; // ignores obstacles
+  heavy: boolean; // its death gives a moment of hit-stop
 }
 
 export const ENEMIES: Record<EnemyKind, EnemyConfig> = {
-  shade: { name: 'a Shade', hp: 2, speed: 95, darkSpeed: 1.25, damage: 12, embers: 1, radius: 16 },
+  shade: {
+    name: 'a Shade', hp: 2, speed: 95, darkSpeed: 1.25, damage: 12, embers: 1, radius: 16,
+    firstSeen: 0, weight: 1, flies: false, heavy: false,
+  },
+  moth: {
+    name: 'a Moth', hp: 1, speed: 190, darkSpeed: 1, damage: 8, embers: 1, radius: 13,
+    firstSeen: 60, weight: 0.4, flies: true, heavy: false,
+  },
+  lurker: {
+    name: 'a Lurker', hp: 4, speed: 150, darkSpeed: 1, damage: 18, embers: 2, radius: 20,
+    firstSeen: 120, weight: 0.25, flies: false, heavy: true,
+  },
+};
+
+export const MOTH = {
+  chaseLight: 40, // light above which moths chase you
+  waveRate: 5, // rad/s of the side-to-side motion
+  waveSize: 0.9, // sideways share of the direction
+  wanderSpeed: 0.55, // speed multiplier while wandering
+  wanderTurn: 1.6, // rad/s
+  edge: 120, // u from the border where a wandering moth turns back
+};
+
+export const LURKER = {
+  minEdge: 150, // u, keeps at least this far away even when your light is tiny
+  windup: 0.6, // s of flaring eyes before the lunge
+  lungeSpeed: 480, // u/s
+  lungeExtra: 90, // u it overshoots your position
+  recover: 0.9, // s it stands still after a lunge
+  cooldown: 1.6, // s of stalking before the next lunge
+  impatience: 3, // s after which it lunges even if it could not reach the edge
+  screenMargin: 30, // u, must be this far inside the screen to start a lunge
 };
 
 export const ENEMY = {
@@ -122,8 +199,18 @@ export const SPAWN = {
   maxAlive: 120, // count
 };
 
+export const SURGE = {
+  every: 60, // s
+  length: 10, // s
+  rate: 2, // spawn rate multiplier
+  calm: 5, // s without spawns afterwards
+};
+
 export const FEEL = {
   hurtStop: 0.045, // s of hit-stop when hurt
+  heavyStop: 0.035, // s of hit-stop when a heavy enemy dies
+  flareShake: 9, // u
+  flareLight: 0.8, // s the flare lights the whole screen
   maxShake: 12, // u, hard limit
   shakeDecay: 7, // 1/s
   hurtShake: 10, // u
@@ -142,4 +229,5 @@ export const AUDIO = {
   pitchJitter: 0.06, // +/- share of the base pitch
   comboReset: 1, // s without embers before the scale starts over
   panRange: 600, // u from the player for a full left or right pan
+  muffled: 420, // Hz, low-pass cutoff during Last Light
 };

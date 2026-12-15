@@ -75,6 +75,57 @@ body {
   transform-origin: left;
 }
 
+.hud-time.surge {
+  color: var(--danger);
+}
+
+.hud-time.surge::after {
+  content: ' surge';
+}
+
+.hud-call {
+  position: absolute;
+  top: 24%;
+  width: 100%;
+  text-align: center;
+  font-size: max(18px, calc(30 * var(--u)));
+  font-weight: 700;
+}
+
+.hud-skills {
+  position: absolute;
+  bottom: calc(20 * var(--u));
+  left: 50%;
+  display: flex;
+  gap: calc(10 * var(--u));
+  transform: translateX(-50%);
+}
+
+.skill {
+  position: relative;
+  overflow: hidden;
+  padding: calc(6 * var(--u)) calc(16 * var(--u));
+  border-radius: 99px;
+  background: rgb(255 243 220 / 0.08);
+  font-size: max(13px, calc(16 * var(--u)));
+  opacity: 0.45;
+}
+
+.skill.ready {
+  opacity: 0.95;
+}
+
+.skill i {
+  position: absolute;
+  inset: 0;
+  background: rgb(255 194 61 / 0.28);
+  transform-origin: left;
+}
+
+.skill span {
+  position: relative;
+}
+
 .hud-kills {
   position: absolute;
   top: calc(18 * var(--u));

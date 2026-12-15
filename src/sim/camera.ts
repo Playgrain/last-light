@@ -21,6 +21,11 @@ export function createCamera(width: number): Camera {
   return { x, y, prevX: x, prevY: y, width };
 }
 
+/** True if the point is on screen, at least margin away from the edge. */
+export function isOnScreen(c: Camera, x: number, y: number, margin: number): boolean {
+  return Math.abs(x - c.x) < c.width / 2 - margin && Math.abs(y - c.y) < VIEW.height / 2 - margin;
+}
+
 export function stepCamera(c: Camera, playerX: number, playerY: number, aimX: number, aimY: number): void {
   c.prevX = c.x;
   c.prevY = c.y;

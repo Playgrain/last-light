@@ -1,5 +1,5 @@
 import { Audio } from './audio/audio.ts';
-import { FEEL, SIM } from './config.ts';
+import { ENEMIES, FEEL, SIM } from './config.ts';
 import { Input } from './input/input.ts';
 import { Fx } from './render/fx.ts';
 import { Renderer } from './render/renderer.ts';
@@ -44,6 +44,7 @@ function start(): void {
   renderer.setWorld(world, seed);
   fx.reset();
   accumulator = hitStop = 0;
+  input.clearPresses();
   audio.unlock();
   audio.relight();
   setState('playing');
@@ -64,6 +65,7 @@ function handleEvents(): void {
     fx.handle(e);
     audio.handle(e, world.player.x);
     if (e.type === 'hurt') hitStop = FEEL.hurtStop;
+    if (e.type === 'kill' && ENEMIES[e.kind].heavy) hitStop = Math.max(hitStop, FEEL.heavyStop);
     if (e.type === 'death') {
       diedAt = performance.now();
       state = 'over';
@@ -79,7 +81,10 @@ function frame(now: number): void {
   last = now;
   const dt = Math.min(elapsed, SIM.step * SIM.maxCatchUpSteps);
 
-  if (state !== 'paused') fx.step(dt);
+  if (state !== 'paused') {
+    fx.step(dt);
+    fx.follow(world);
+  }
   if (state === 'playing') {
     if (hitStop > 0) {
       hitStop -= dt;
@@ -93,6 +98,7 @@ function frame(now: number): void {
         handleEvents();
       }
     }
+    audio.update(world);
     screens.updateHud(world);
   }
   renderer.draw(Math.min(1, accumulator / SIM.step));

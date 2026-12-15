@@ -1,7 +1,7 @@
-import { FEEL } from '../config.ts';
+import { COLORS, FEEL, FLARE, LAST_LIGHT } from '../config.ts';
 import { Pool } from '../sim/pool.ts';
 import { Rng } from '../sim/rng.ts';
-import type { GameEvent } from '../sim/world.ts';
+import type { GameEvent, World } from '../sim/world.ts';
 
 export interface Particle {
   x: number;
@@ -24,17 +24,31 @@ export interface Flash {
   maxLife: number;
 }
 
+/** An expanding circle, for the flare and the relight burst. */
+export interface Ring extends Flash {
+  color: string;
+}
+
 const newParticle = (): Particle => ({
   x: 0, y: 0, vx: 0, vy: 0, life: 0, maxLife: 1, size: 1, color: '', glow: false,
 });
 const newFlash = (): Flash => ({ x: 0, y: 0, radius: 0, life: 0, maxLife: 1 });
+
+const newRing = (): Ring => ({ x: 0, y: 0, radius: 0, life: 0, maxLife: 1, color: '' });
 
 /** Visual-only effects. Uses its own random generator, so it never changes gameplay. */
 export class Fx {
   readonly rng = new Rng(Date.now());
   readonly particles = new Pool(newParticle);
   readonly flashes = new Pool(newFlash);
+  readonly rings = new Pool(newRing);
+  /** The trail of the latest dash. */
+  readonly streak = { x: 0, y: 0, toX: 0, toY: 0, alpha: 0 };
   time = 0;
+  /** 1 right after a flare, fading to 0. */
+  flareLight = 0;
+  /** 1 right after relighting, fading to 0. */
+  relit = 0;
   shake = 0;
   recoil = 0;
   sputter = 0;
@@ -48,7 +62,8 @@ export class Fx {
   }
 
   reset(): void {
-    this.particles.count = this.flashes.count = 0;
+    this.particles.count = this.flashes.count = this.rings.count = 0;
+    this.flareLight = this.relit = this.streak.alpha = 0;
     this.shake = this.recoil = this.sputter = this.hurt = 0;
     this.dead = -1;
   }
@@ -77,11 +92,45 @@ export class Fx {
         this.flash(e.x, e.y, 130, 0.2);
         this.burst(e.x, e.y, 12, 210, e.angle, 1.5, '#3A2A78', 8, 0.5, false);
         this.burst(e.x, e.y, 8, 330, e.angle, 1.1, '#FFC23D', 3, 0.35, true);
+        if (e.kind === 'lurker') {
+          this.addShake(FEEL.killShake);
+          this.burst(e.x, e.y, 14, 300, 0, Math.PI, '#3A2A78', 11, 0.7, false);
+        }
         break;
       case 'ember':
         this.flash(e.x, e.y, 60, 0.15);
         this.burst(e.x, e.y, 5, 110, 0, Math.PI, '#FFC23D', 2, 0.3, true);
         break;
+      case 'bloom':
+        this.flash(e.x, e.y, 170, 0.35);
+        this.ring(e.x, e.y, 70, 0.35, COLORS.lantern);
+        this.burst(e.x, e.y, 16, 200, 0, Math.PI, '#FFC23D', 3, 0.6, true);
+        break;
+      case 'dash':
+        Object.assign(this.streak, { x: e.x, y: e.y, toX: e.x, toY: e.y, alpha: 1 });
+        this.burst(e.x, e.y, 10, 190, e.angle + Math.PI, 0.6, '#8A72E0', 5, 0.35, false);
+        this.burst(e.x, e.y, 6, 260, e.angle + Math.PI, 0.4, '#FFC23D', 2, 0.3, true);
+        break;
+      case 'flare':
+        this.flareLight = 1;
+        this.addShake(FEEL.flareShake);
+        this.ring(e.x, e.y, FLARE.radius, 0.4, COLORS.core);
+        this.burst(e.x, e.y, 36, 900, 0, Math.PI, '#FFC23D', 4, 0.6, true);
+        break;
+      case 'windup':
+        this.burst(e.x, e.y, 6, 90, 0, Math.PI, '#FF3B30', 2.5, 0.5, true);
+        break;
+      case 'lastLight':
+        this.burst(e.x, e.y, 18, 240, 0, Math.PI, '#6B5AA8', 6, 0.8, false);
+        break;
+      case 'relight':
+        this.relit = 1;
+        this.addShake(FEEL.killShake);
+        this.ring(e.x, e.y, LAST_LIGHT.burstRadius, 0.45, COLORS.lantern);
+        this.burst(e.x, e.y, 30, 520, 0, Math.PI, '#FFC23D', 3.5, 0.7, true);
+        break;
+      case 'surge':
+        break; // The HUD and the horn announce it.
       case 'hurt':
         this.hurt = 1;
         this.addShake(FEEL.hurtShake);
@@ -101,6 +150,14 @@ export class Fx {
     this.recoil = Math.max(0, this.recoil - dt * 9);
     this.sputter = Math.max(0, this.sputter - dt * 4);
     this.hurt = Math.max(0, this.hurt - dt * 3);
+    this.flareLight = Math.max(0, this.flareLight - dt / FEEL.flareLight);
+    this.streak.alpha = Math.max(0, this.streak.alpha - dt * 4.5);
+    this.relit = Math.max(0, this.relit - dt * 1.6);
+    for (let i = this.rings.count - 1; i >= 0; i--) {
+      const r = this.rings.at(i);
+      r.life -= dt;
+      if (r.life <= 0) this.rings.removeAt(i);
+    }
     const drag = Math.exp(-4 * dt);
     for (let i = this.particles.count - 1; i >= 0; i--) {
       const p = this.particles.at(i);
@@ -119,6 +176,18 @@ export class Fx {
       f.life -= dt;
       if (f.life <= 0) this.flashes.removeAt(i);
     }
+  }
+
+  /** Stretches the dash streak to the player while the dash lasts. */
+  follow(w: World): void {
+    if (w.player.dashing <= 0) return;
+    this.streak.toX = w.player.x;
+    this.streak.toY = w.player.y;
+    this.streak.alpha = 1;
+  }
+
+  private ring(x: number, y: number, radius: number, life: number, color: string): void {
+    Object.assign(this.rings.add(), { x, y, radius, life, maxLife: life, color });
   }
 
   private addShake(amount: number): void {

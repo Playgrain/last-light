@@ -19,6 +19,7 @@ for (const [name, aimError, fireRange] of skills) {
   let hits = 0;
   let kills = 0;
   let embers = 0;
+  let lastLights = 0;
   for (let seed = 1; seed <= RUNS; seed++) {
     const w = new World(seed);
     const bot = new Bot(seed, aimError, fireRange);
@@ -34,6 +35,7 @@ for (const [name, aimError, fireRange] of skills) {
     times.push(w.time);
     kills += w.kills;
     embers += w.embersTaken;
+    lastLights += w.player.lastLightUses;
     const cause = w.player.alive ? 'survived' : w.deathCause;
     causes[cause] = (causes[cause] ?? 0) + 1;
   }
@@ -41,6 +43,6 @@ for (const [name, aimError, fireRange] of skills) {
   const at = (q: number) => times[Math.floor(q * (RUNS - 1))]!.toFixed(0).padStart(4);
   console.log(
     `${name.padEnd(8)} time p10/50/90: ${at(0.1)}${at(0.5)}${at(0.9)} s  accuracy ${((hits / shots) * 100).toFixed(0)}%` +
-      `  kills ${(kills / RUNS).toFixed(0)}  embers taken ${((embers / kills) * 100).toFixed(0)}%  ends ${JSON.stringify(causes)}`,
+      `  kills ${(kills / RUNS).toFixed(0)}  embers taken ${((embers / kills) * 100).toFixed(0)}%  last lights ${(lastLights / RUNS).toFixed(1)}  ends ${JSON.stringify(causes)}`,
   );
 }

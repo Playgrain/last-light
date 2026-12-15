@@ -1,6 +1,6 @@
 import { ARENA, ENEMIES, SHOT, SIM } from '../config.ts';
 import { hitsObstacle } from './arena.ts';
-import { damageEnemy } from './enemies.ts';
+import { MAX_ENEMY_RADIUS, damageEnemy } from './enemies.ts';
 import type { World } from './world.ts';
 
 export interface Bolt {
@@ -22,8 +22,6 @@ export function fireBolt(w: World, angle: number): void {
   b.life = SHOT.life;
   w.events.push({ type: 'shot', x: b.x, y: b.y, angle });
 }
-
-const MAX_ENEMY_RADIUS = Math.max(...Object.values(ENEMIES).map((e) => e.radius));
 
 export function stepBolts(w: World): void {
   for (let i = w.bolts.count - 1; i >= 0; i--) {

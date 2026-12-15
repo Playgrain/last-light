@@ -1,6 +1,6 @@
 import { AUDIO } from '../config.ts';
 import { Rng } from '../sim/rng.ts';
-import type { GameEvent } from '../sim/world.ts';
+import type { GameEvent, World } from '../sim/world.ts';
 
 interface Tone {
   type: OscillatorType;
@@ -13,10 +13,19 @@ interface Tone {
 
 const PENTATONIC = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
 
+/** Never dropped, even when many sounds play. */
+const IMPORTANT = new Set(['hurt', 'death', 'windup', 'surge', 'lastLight', 'relight', 'flare']);
+
 /** All sound is synthesized. Silent until unlock() runs inside a user gesture. */
 export class Audio {
   private ctx: AudioContext | null = null;
+  /** Game sounds pass through a filter, which closes during Last Light. */
   private out!: AudioNode;
+  private filter!: BiquadFilterNode;
+  /** Skips the filter: the heartbeat must stay clear. */
+  private direct!: AudioNode;
+  private nextBeat = 0;
+  private muffled = false;
   private noiseBuffer!: AudioBuffer;
   private readonly rng = new Rng(Date.now());
   private readonly lastPlayed = new Map<string, number>();
@@ -38,7 +47,12 @@ export class Audio {
       const buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
       const data = buffer.getChannelData(0);
       for (let i = 0; i < data.length; i++) data[i] = this.rng.range(-1, 1);
-      this.out = volume;
+      this.filter = ctx.createBiquadFilter();
+      this.filter.type = 'lowpass';
+      this.filter.frequency.value = 20000;
+      this.filter.connect(volume);
+      this.out = this.filter;
+      this.direct = volume;
       this.noiseBuffer = buffer;
       this.ctx = ctx;
     } catch {
@@ -74,6 +88,37 @@ export class Audio {
       case 'ember':
         this.ember(ctx.currentTime, pan);
         break;
+      case 'bloom':
+        [0, 4, 7, 12].forEach((n, i) => {
+          const f = 392 * 2 ** (n / 12);
+          this.tone({ type: 'sine', from: f, to: f, time: 0.4, gain: 0.17, delay: i * 0.05 }, pan, false);
+        });
+        break;
+      case 'dash':
+        this.noise(3200, 0.16, 0.32, pan);
+        this.tone({ type: 'sine', from: 240, to: 620, time: 0.13, gain: 0.16 }, pan);
+        break;
+      case 'flare':
+        this.tone({ type: 'sine', from: 150, to: 34, time: 0.7, gain: 0.9 }, 0);
+        this.noise(2400, 0.5, 0.6, 0);
+        this.tone({ type: 'triangle', from: 520, to: 1300, time: 0.3, gain: 0.16 }, 0);
+        break;
+      case 'windup':
+        // A rising growl, loud enough to find the Lurker by ear.
+        this.tone({ type: 'sawtooth', from: 62, to: 150, time: 0.58, gain: 0.34 }, pan);
+        this.tone({ type: 'square', from: 93, to: 225, time: 0.58, gain: 0.1 }, pan);
+        break;
+      case 'surge':
+        this.tone({ type: 'sawtooth', from: 73, to: 71, time: 1.8, gain: 0.3 }, 0, false);
+        this.tone({ type: 'triangle', from: 110, to: 107, time: 1.8, gain: 0.34 }, 0, false);
+        break;
+      case 'lastLight':
+        this.tone({ type: 'sine', from: 420, to: 60, time: 0.8, gain: 0.5 }, 0, true, this.direct);
+        break;
+      case 'relight':
+        this.relight();
+        this.tone({ type: 'sine', from: 90, to: 180, time: 0.4, gain: 0.5 }, 0, true, this.direct);
+        break;
       case 'hurt':
         this.tone({ type: 'sawtooth', from: 170, to: 48, time: 0.32, gain: 0.4 }, 0);
         this.noise(500, 0.22, 0.5, 0);
@@ -85,16 +130,34 @@ export class Audio {
     }
   }
 
+  /** Runs every frame while playing: muffles the world and plays the heartbeat in Last Light. */
+  update(w: World): void {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running') return;
+    const p = w.player;
+    const inLastLight = p.lastLight > 0;
+    if (inLastLight !== this.muffled) {
+      this.muffled = inLastLight;
+      this.filter.frequency.setTargetAtTime(inLastLight ? AUDIO.muffled : 20000, ctx.currentTime, 0.08);
+      this.nextBeat = ctx.currentTime;
+    }
+    if (!inLastLight || ctx.currentTime < this.nextBeat) return;
+    // Beats faster as time runs out.
+    this.nextBeat = ctx.currentTime + 0.42 + 0.45 * (p.lastLight / p.lastLightTotal);
+    this.tone({ type: 'sine', from: 78, to: 42, time: 0.16, gain: 0.9 }, 0, false, this.direct);
+    this.tone({ type: 'sine', from: 66, to: 38, time: 0.18, gain: 0.65, delay: 0.17 }, 0, false, this.direct);
+  }
+
   relight(): void {
     if (!this.ctx) return;
     [0, 7, 12].forEach((n, i) => {
       const f = 294 * 2 ** (n / 12);
-      this.tone({ type: 'sine', from: f, to: f, time: 0.35, gain: 0.16, delay: i * 0.06 }, 0);
+      this.tone({ type: 'sine', from: f, to: f, time: 0.35, gain: 0.16, delay: i * 0.06 }, 0, false, this.direct);
     });
   }
 
   private allowed(name: string, now: number): boolean {
-    if (this.voices >= AUDIO.maxVoices && name !== 'hurt' && name !== 'death') return false;
+    if (this.voices >= AUDIO.maxVoices && !IMPORTANT.has(name)) return false;
     if (now - (this.lastPlayed.get(name) ?? -1) < AUDIO.minGap) return false;
     this.lastPlayed.set(name, now);
     return true;
@@ -109,7 +172,7 @@ export class Audio {
     this.tone({ type: 'sine', from: f * 2, to: f * 2, time: 0.12, gain: 0.09 }, pan, false);
   }
 
-  private tone(t: Tone, pan: number, jitter = true): void {
+  private tone(t: Tone, pan: number, jitter = true, out = this.out): void {
     const ctx = this.ctx!;
     const start = ctx.currentTime + (t.delay ?? 0);
     const osc = ctx.createOscillator();
@@ -117,7 +180,7 @@ export class Audio {
     osc.type = t.type;
     osc.frequency.setValueAtTime(t.from * k, start);
     osc.frequency.exponentialRampToValueAtTime(t.to * k, start + t.time);
-    this.play(osc, osc, start, t.time, t.gain, pan);
+    this.play(osc, osc, start, t.time, t.gain, pan, out);
   }
 
   private noise(cutoff: number, time: number, gain: number, pan: number): void {
@@ -133,7 +196,10 @@ export class Audio {
     this.play(source, filter, ctx.currentTime, time, gain, pan);
   }
 
-  private play(source: AudioScheduledSourceNode, from: AudioNode, start: number, time: number, gain: number, pan: number): void {
+  private play(
+    source: AudioScheduledSourceNode, from: AudioNode, start: number, time: number,
+    gain: number, pan: number, out = this.out,
+  ): void {
     const ctx = this.ctx!;
     const envelope = ctx.createGain();
     envelope.gain.setValueAtTime(0.0001, start);
@@ -141,7 +207,7 @@ export class Audio {
     envelope.gain.exponentialRampToValueAtTime(0.0001, start + time);
     const panner = ctx.createStereoPanner();
     panner.pan.value = pan * 0.8;
-    from.connect(envelope).connect(panner).connect(this.out);
+    from.connect(envelope).connect(panner).connect(out);
     this.voices++;
     source.onended = () => {
       this.voices--;

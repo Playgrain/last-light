@@ -1,4 +1,4 @@
-import { ENEMIES, LIGHT } from '../config.ts';
+import { DASH, ENEMIES, FLARE, LIGHT } from '../config.ts';
 import type { World } from '../sim/world.ts';
 
 export type ScreenName = 'title' | 'playing' | 'paused' | 'over';
@@ -19,6 +19,8 @@ export class Screens {
   private readonly time: HTMLElement;
   private readonly kills: HTMLElement;
   private readonly fill: HTMLElement;
+  private readonly call: HTMLElement;
+  private readonly skills: Record<'dash' | 'flare', HTMLElement>;
   private shownTime = '';
   private shownKills = -1;
 
@@ -31,12 +33,17 @@ export class Screens {
           <div class="hud-track" role="img" aria-label="Light"><div class="hud-fill"></div></div>
         </div>
         <div class="hud-kills">0 kills</div>
+        <div class="hud-call" hidden>Reach an ember</div>
+        <div class="hud-skills">
+          <div class="skill" data-skill="dash"><i></i><span><b>Space</b> Dash</span></div>
+          <div class="skill" data-skill="flare"><i></i><span><b>E</b> Flare</span></div>
+        </div>
       </div>
       <div class="screen title" data-screen="title">
         <h1>Last Light</h1>
         <div>
           <p><button data-action="start">Play</button></p>
-          <p class="soft">WASD or arrows to move. Hold the left mouse button to shoot. Shooting burns your light.</p>
+          <p class="soft">WASD or arrows to move. Hold the left mouse button to shoot. Space to dash, E or right click to flare.<br />Everything you do burns your light.</p>
         </div>
         <div class="maker"><img src="./icon.svg" alt="" />A Playgrain game</div>
       </div>
@@ -59,6 +66,11 @@ export class Screens {
     this.time = root.querySelector('.hud-time')!;
     this.kills = root.querySelector('.hud-kills')!;
     this.fill = root.querySelector('.hud-fill')!;
+    this.call = root.querySelector('.hud-call')!;
+    this.skills = {
+      dash: root.querySelector('[data-skill=dash]')!,
+      flare: root.querySelector('[data-skill=flare]')!,
+    };
     root.addEventListener('click', (e) => {
       const action = (e.target as HTMLElement).closest<HTMLElement>('[data-action]')?.dataset.action;
       if (action === 'start') actions.start();
@@ -89,8 +101,21 @@ export class Screens {
       this.shownKills = w.kills;
       this.kills.textContent = `${w.kills} ${w.kills === 1 ? 'kill' : 'kills'}`;
     }
-    const light = w.player.light;
-    this.fill.style.transform = `scaleX(${light / LIGHT.max})`;
-    this.fill.style.background = light < LIGHT.low ? 'var(--danger)' : '';
+    const p = w.player;
+    const inLastLight = p.lastLight > 0;
+    // In the Last Light state the bar shows the time left instead.
+    const share = inLastLight ? p.lastLight / p.lastLightTotal : p.light / LIGHT.max;
+    this.fill.style.transform = `scaleX(${share})`;
+    this.fill.style.background = inLastLight ? 'var(--core)' : p.light < LIGHT.low ? 'var(--danger)' : '';
+    this.call.hidden = !inLastLight;
+    this.time.classList.toggle('surge', w.surging);
+    this.updateSkill('dash', p.dashCooldown / DASH.cooldown, !inLastLight && p.light - DASH.cost >= LIGHT.minAfterSpend);
+    this.updateSkill('flare', p.flareCooldown / FLARE.cooldown, !inLastLight && p.light - FLARE.cost >= LIGHT.minAfterSpend);
+  }
+
+  private updateSkill(name: 'dash' | 'flare', waiting: number, affordable: boolean): void {
+    const el = this.skills[name];
+    (el.firstElementChild as HTMLElement).style.transform = `scaleX(${1 - waiting})`;
+    el.classList.toggle('ready', waiting <= 0 && affordable);
   }
 }

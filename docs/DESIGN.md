@@ -301,6 +301,11 @@ Start now with milestone 1. First give me a plan of no more than 10 lines, then 
 
 | Milestone | Change | Why |
 |---|---|---|
-| 1 | Basic ember restores 6 light, not 4 | At 4, even a perfect kill nets only +1 light while the drain takes 0.8 per second, so bots starved in under a minute. Blooms will add light in milestone 2: test 4 and 5 again then. |
+| 1 | Basic ember restored 6 light, not 4. Back to 4 in milestone 2 | Bots starved at 4 until blooms, dash and Last Light existed. With them, 4 works as written. |
 | 1 | First enemy after 0.4 s | Not specified. Gets to the action quickly. |
 | 1 | Enemies near the player are pushed back when they hit | Not specified. Gives the player a way out of a crowd. |
+| 2 | Blooms also relight the lantern in Last Light, to the same 20 light | "Any ember" was read to include ember blooms. |
+| 2 | Embers do not fade during Last Light | The ember that can save you must not vanish on the way. |
+| 2 | Lurkers start a lunge only on screen, and never from closer than 150 unless stuck | Keeps the lunge fair when the light is small. |
+| 2 | Lurkers rest 0.9 s after a lunge | Not specified. Gives the player a moment to strike back. |
+| 2 | Dash and flare presses count up to 0.15 s early | Not specified. Feels more responsive. |

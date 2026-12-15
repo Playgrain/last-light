@@ -35,9 +35,11 @@ The camera lives in the sim because spawn points depend on what is visible. Shak
 - Dead enemies stay in the pool until `removeDead()`, so grid indexes stay valid within a step.
 - Imports include the `.ts` extension, so Node can run the sim directly (`scripts/balance.ts`).
 - TypeScript stays at 6.0 until typescript-eslint supports 7.
+- `player.lastLight > 0` means the Last Light state. Light is 0 in it, and `gainLight` relights.
+- Use mouse events for buttons: pointer events miss a second button pressed while the first is held.
 - No runtime dependencies, image files, audio files or network requests.
 
 ## Status
 
-Milestone 1 (core feel) is done. Stop after each milestone and wait for feedback.
-Not there yet: Last Light state, dash, flare, blooms, other enemies, surges (2); upgrades, score, saving (3); boss (4); settings, music, touch, gamepad (5).
+Milestones 1 (core feel) and 2 (full light system) are done. Stop after each milestone and wait for feedback.
+Not there yet: upgrades, Snuffers, Husks, score, saving (3); boss (4); settings, music, touch, gamepad (5).

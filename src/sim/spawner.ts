@@ -1,8 +1,10 @@
-import { ARENA, ENEMIES, SIM, SPAWN, VIEW } from '../config.ts';
+import { ARENA, ENEMIES, SIM, SPAWN, SURGE, VIEW } from '../config.ts';
 import type { EnemyKind } from '../config.ts';
 import { hitsObstacle } from './arena.ts';
 import { spawnEnemy } from './enemies.ts';
 import type { World } from './world.ts';
+
+const KINDS = Object.keys(ENEMIES) as EnemyKind[];
 
 export function spawnInterval(time: number): number {
   const t = Math.min(1, time / SPAWN.rampEnd);
@@ -44,9 +46,36 @@ export function trySpawn(w: World, kind: EnemyKind): boolean {
   return true;
 }
 
+/** Weighted random choice. A newly unlocked type always comes first, so it gets noticed. */
+export function chooseKind(w: World): EnemyKind {
+  const unlocked = KINDS.filter((k) => w.time >= ENEMIES[k].firstSeen);
+  const fresh = unlocked.find((k) => !w.seen.has(k));
+  if (fresh) return fresh;
+  let pick = w.rng.next() * unlocked.reduce((sum, k) => sum + ENEMIES[k].weight, 0);
+  for (const k of unlocked) {
+    pick -= ENEMIES[k].weight;
+    if (pick < 0) return k;
+  }
+  return 'shade';
+}
+
+/** Each surge starts on the minute and is followed by a short calm. */
+export function surgePhase(time: number): 'normal' | 'surge' | 'calm' {
+  if (time < SURGE.every) return 'normal';
+  const t = time % SURGE.every;
+  if (t < SURGE.length) return 'surge';
+  return t < SURGE.length + SURGE.calm ? 'calm' : 'normal';
+}
+
 export function stepSpawner(w: World): void {
-  w.spawnTimer -= SIM.step;
+  const phase = surgePhase(w.time);
+  if (phase === 'surge' && !w.surging) w.events.push({ type: 'surge', x: w.player.x, y: w.player.y });
+  w.surging = phase === 'surge';
+  if (phase === 'calm') return;
+
+  w.spawnTimer -= SIM.step * (w.surging ? SURGE.rate : 1);
   if (w.spawnTimer > 0) return;
   w.spawnTimer += spawnInterval(w.time);
-  trySpawn(w, 'shade');
+  const kind = chooseKind(w);
+  if (trySpawn(w, kind)) w.seen.add(kind);
 }

@@ -3,7 +3,7 @@ import { ARENA, EMBER, ENEMIES, LIGHT, PLAYER, SHOT, SIM, SPAWN, VIEW } from '..
 import { spawnEnemy } from '../src/sim/enemies.ts';
 import { dropEmbers } from '../src/sim/pickups.ts';
 import { lightRadius, loseLight, trySpend } from '../src/sim/player.ts';
-import { findSpawnPoint, spawnInterval, trySpawn } from '../src/sim/spawner.ts';
+import { chooseKind, findSpawnPoint, spawnInterval, surgePhase, trySpawn } from '../src/sim/spawner.ts';
 import { World } from '../src/sim/world.ts';
 
 /** An empty arena with no spawns, so each rule is tested alone. */
@@ -44,18 +44,6 @@ describe('light', () => {
     expect(w.player.alive).toBe(true);
     expect(count(w, 'shot')).toBe(1);
     expect(count(w, 'empty')).toBeGreaterThan(1);
-  });
-
-  it('ends the run when drain reaches 0, and then freezes', () => {
-    const w = quietWorld();
-    w.player.light = 0.5;
-    run(w, 1);
-    expect(w.player.alive).toBe(false);
-    expect(w.deathCause).toBe('dark');
-    expect(count(w, 'death')).toBe(1);
-    const time = w.time;
-    run(w, 1);
-    expect(w.time).toBe(time);
   });
 
   it('moves the lantern radius smoothly', () => {
@@ -127,7 +115,9 @@ describe('damage', () => {
 
   it('names the enemy that took the last light', () => {
     const w = quietWorld();
-    w.player.light = 5;
+    w.player.light = 0.001;
+    w.step();
+    w.player.invulnerable = 0;
     spawnEnemy(w, 'shade', w.player.x + 10, w.player.y);
     run(w, 0.1);
     expect(w.player.alive).toBe(false);
@@ -247,6 +237,38 @@ describe('arena and spawning', () => {
     const w = quietWorld();
     for (let i = 0; i < 300; i++) trySpawn(w, 'shade');
     expect(w.enemies.count).toBe(SPAWN.maxAlive);
+  });
+
+  it('introduces each enemy at its time', () => {
+    const w = quietWorld();
+    w.time = 59;
+    for (let i = 0; i < 50; i++) expect(chooseKind(w)).toBe('shade');
+    w.seen.add('shade');
+    w.time = 61;
+    expect(chooseKind(w)).toBe('moth');
+    w.seen.add('moth');
+    w.time = 121;
+    expect(chooseKind(w)).toBe('lurker');
+  });
+
+  it('surges for 10 s each minute, then stays calm for 5 s', () => {
+    expect(surgePhase(5)).toBe('normal');
+    expect(surgePhase(60)).toBe('surge');
+    expect(surgePhase(69.9)).toBe('surge');
+    expect(surgePhase(72)).toBe('calm');
+    expect(surgePhase(75)).toBe('normal');
+    const spawned = (from: number, seconds: number) => {
+      const w = new World(5);
+      w.godMode = true;
+      w.time = from;
+      w.spawnTimer = 0;
+      run(w, seconds);
+      return { n: w.enemies.count, horns: count(w, 'surge') };
+    };
+    expect(spawned(70.1, 4.5).n).toBe(0);
+    const surge = spawned(60, 9.9);
+    expect(surge.horns).toBe(1);
+    expect(surge.n).toBeGreaterThan(spawned(46, 9.9).n * 1.6);
   });
 
   it('the same seed and commands give the same run', () => {

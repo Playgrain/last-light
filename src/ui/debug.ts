@@ -27,7 +27,10 @@ export class DebugPanel {
       this.godMode = !this.godMode;
       god.textContent = `Invulnerable: ${this.godMode ? 'on' : 'off'}`;
     });
-    this.number('Set light', 100, (v) => (world().player.light = Math.max(1, Math.min(100, v))));
+    this.number('Set light', 100, (v) => {
+      world().player.light = Math.max(1, Math.min(100, v));
+      world().player.lastLight = 0;
+    });
     this.number('Jump to time (s)', 300, (v) => (world().time = Math.max(0, v)));
     for (const kind of Object.keys(ENEMIES) as EnemyKind[]) {
       this.number(`Spawn ${kind}`, 10, (v) => {
@@ -52,6 +55,8 @@ export class DebugPanel {
       `enemies   ${w.enemies.count}`,
       `bolts     ${w.bolts.count}`,
       `embers    ${w.embers.count}`,
+      `blooms    ${w.blooms.count}`,
+      `last light ${w.player.lastLightUses}x`,
       `particles ${this.fx.particles.count}`,
     ].join('\n');
   }

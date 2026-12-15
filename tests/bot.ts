@@ -1,9 +1,11 @@
 import { ARENA } from '../src/config.ts';
+import { nearestGlow } from '../src/sim/pickups.ts';
 import { Rng } from '../src/sim/rng.ts';
 import type { World } from '../src/sim/world.ts';
 
 /**
- * A simple player: shoots the nearest visible enemy, backs away from threats, fetches embers.
+ * A simple player: shoots the nearest visible enemy, backs away from threats, fetches embers and blooms,
+ * dashes out of tight spots and flares into crowds.
  * aimError is in radians, fireRange in units.
  */
 export class Bot {
@@ -25,13 +27,23 @@ export class Bot {
     let mx = 0;
     let my = 0;
     let best = Infinity;
-    c.fire = false;
+    let close = 0;
+    let panic = false;
+    c.fire = c.dash = c.flare = false;
 
     for (let i = 0; i < w.enemies.count; i++) {
       const e = w.enemies.at(i);
       const dx = e.x - p.x;
       const dy = e.y - p.y;
       const d = Math.hypot(dx, dy) || 1;
+      if (d < 220) close++;
+      if (d < 48) panic = true;
+      if (e.state === 'lunge' && d < 170) {
+        // Step out of the line of a lunge.
+        const side = Math.sign(Math.cos(e.heading) * -dy + Math.sin(e.heading) * dx) || 1;
+        mx += Math.sin(e.heading) * -side * 5;
+        my += Math.cos(e.heading) * side * 5;
+      }
       if (d < 150) {
         const k = ((150 - d) / 150) * 4;
         mx -= (dx / d) * k;
@@ -54,20 +66,14 @@ export class Bot {
       this.error = this.rng.range(-1, 1) * this.aimError * 2;
     }
 
-    let nearest = Infinity;
-    let ex = 0;
-    let ey = 0;
-    for (let i = 0; i < w.embers.count; i++) {
-      const m = w.embers.at(i);
-      const d = Math.hypot(m.x - p.x, m.y - p.y);
-      if (m.flying < 0 && d < nearest) {
-        nearest = d;
-        ex = (m.x - p.x) / (d || 1);
-        ey = (m.y - p.y) / (d || 1);
-      }
+    const glow = nearestGlow(w);
+    if (glow && (p.lastLight > 0 || glow.distance < 350 || p.light < 70)) {
+      const pull = p.lastLight > 0 ? 3 : 1;
+      mx += ((glow.x - p.x) / (glow.distance || 1)) * pull;
+      my += ((glow.y - p.y) / (glow.distance || 1)) * pull;
     }
-    mx += ex;
-    my += ey;
+    c.dash = panic && p.dashCooldown <= 0 && p.light > 15;
+    c.flare = close >= 5 && p.flareCooldown <= 0 && p.light > 45;
 
     const wall = 160;
     if (p.x < wall) mx += 1;
