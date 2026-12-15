@@ -6,7 +6,7 @@ Browser survival shooter by Playgrain. The full brief is `docs/DESIGN.md`; updat
 
 - `npm run dev`: dev server
 - `npm run check`: linter, tests, type check, build. Must pass before a milestone is called done.
-- `npm run balance`: survival statistics for bots of four skill levels. Run it before and after changing numbers.
+- `npm run balance`: survival statistics for bots of four skill levels. Run it before and after changing numbers. 60 runs are noisy: small differences mean nothing.
 
 Balance bots are only a rough guide: without a reaction delay they play far better than people.
 
@@ -53,5 +53,4 @@ The camera lives in the sim because spawn points depend on what is visible. Shak
 
 ## Status
 
-Milestones 1 to 5 (core feel, full light system, progression, boss and ending, polish) are done. Stop after each milestone and wait for feedback.
-Not there yet: final balance pass, license, GitHub Pages workflow (6).
+All 6 milestones are done. The license is still undecided: ask before adding one.
