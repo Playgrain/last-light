@@ -14,7 +14,7 @@ interface Tone {
 const PENTATONIC = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
 
 /** Never dropped, even when many sounds play. */
-const IMPORTANT = new Set(['hurt', 'death', 'windup', 'surge', 'lastLight', 'relight', 'flare', 'levelUp']);
+const IMPORTANT = new Set(['hurt', 'death', 'windup', 'surge', 'lastLight', 'relight', 'flare', 'levelUp', 'bossRise', 'bossCharge', 'bossDim', 'bossDown']);
 
 /** All sound is synthesized. Silent until unlock() runs inside a user gesture. */
 export class Audio {
@@ -124,6 +124,32 @@ export class Audio {
           this.tone({ type: 'triangle', from: f, to: f, time: 0.3, gain: 0.2, delay: i * 0.07 }, 0, false);
         });
         break;
+      case 'bossRise':
+        [55, 58.3, 82.4].forEach((f, i) =>
+          this.tone({ type: 'sawtooth', from: f * 0.7, to: f, time: 2.4, gain: 0.24, delay: i * 0.12 }, pan, false),
+        );
+        this.noise(300, 2, 0.5, pan);
+        break;
+      case 'bossRing':
+        this.tone({ type: 'sine', from: 210, to: 55, time: 0.35, gain: 0.55 }, pan);
+        this.noise(1000, 0.2, 0.3, pan);
+        break;
+      case 'bossCharge':
+        this.tone({ type: 'sawtooth', from: 48, to: 190, time: 0.98, gain: 0.4 }, pan);
+        this.tone({ type: 'square', from: 96, to: 380, time: 0.98, gain: 0.09 }, pan);
+        break;
+      case 'bossSummon':
+        this.tone({ type: 'triangle', from: 620, to: 930, time: 0.35, gain: 0.2 }, pan);
+        this.tone({ type: 'triangle', from: 660, to: 985, time: 0.35, gain: 0.2, delay: 0.08 }, pan);
+        break;
+      case 'bossDim':
+        this.tone({ type: 'sine', from: 660, to: 70, time: 1.45, gain: 0.45 }, 0, false);
+        this.tone({ type: 'triangle', from: 698, to: 74, time: 1.45, gain: 0.2 }, 0, false);
+        break;
+      case 'bossDown':
+        this.tone({ type: 'sine', from: 120, to: 26, time: 1.4, gain: 0.9 }, 0);
+        this.noise(1800, 1.1, 0.7, 0);
+        break;
       case 'windup':
         if (e.kind === 'snuffer') {
           this.tone({ type: 'sine', from: 140, to: 330, time: 0.45, gain: 0.22 }, pan);
@@ -171,6 +197,16 @@ export class Audio {
     this.nextBeat = ctx.currentTime + 0.42 + 0.45 * (p.lastLight / p.lastLightTotal);
     this.tone({ type: 'sine', from: 78, to: 42, time: 0.16, gain: 0.9 }, 0, false, this.direct);
     this.tone({ type: 'sine', from: 66, to: 38, time: 0.18, gain: 0.65, delay: 0.17 }, 0, false, this.direct);
+  }
+
+  /** Plays while the dawn spreads. */
+  dawn(): void {
+    if (!this.ctx) return;
+    [0, 7, 12, 16, 19, 24].forEach((n, i) => {
+      const f = 196 * 2 ** (n / 12);
+      this.tone({ type: 'sine', from: f, to: f, time: 2.6 - i * 0.2, gain: 0.2, delay: i * 0.22 }, 0, false);
+      this.tone({ type: 'triangle', from: f, to: f, time: 1.8, gain: 0.06, delay: i * 0.22 }, 0, false);
+    });
   }
 
   /** An upgrade was picked. */

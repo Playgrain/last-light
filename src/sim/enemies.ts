@@ -1,6 +1,7 @@
-import { ARENA, ENEMIES, ENEMY, HUSK, LURKER, MOTH, PLAYER, SIM, SNUFFER, SPAWN, WILDFIRE } from '../config.ts';
+import { ARENA, BOSS, ENEMIES, ENEMY, HUSK, LURKER, MOTH, PLAYER, SIM, SNUFFER, SPAWN, WILDFIRE } from '../config.ts';
 import type { EnemyKind } from '../config.ts';
 import { keepInArena, pushOutOfObstacles } from './arena.ts';
+import { endlessHp } from './boss.ts';
 import { isOnScreen } from './camera.ts';
 import { spitOrb } from './hazards.ts';
 import { dropEmbers } from './pickups.ts';
@@ -32,7 +33,7 @@ export interface Enemy {
   /** False for Shades released by a Husk. */
   hasEmbers: boolean;
   /** Lurkers use all of these, Snuffers the first two. Everything else only moves. */
-  state: 'move' | 'windup' | 'lunge' | 'recover';
+  state: 'move' | 'windup' | 'lunge' | 'recover' | 'flee';
   /** Seconds in the current state for 'move', seconds left for the others. */
   timer: number;
   /** Radians: wander heading of a Moth, lunge direction of a Lurker. */
@@ -54,7 +55,7 @@ export function spawnEnemy(w: World, kind: EnemyKind, x: number, y: number): Ene
   e.x = e.prevX = x;
   e.y = e.prevY = y;
   e.dirX = e.dirY = e.pushX = e.pushY = e.flash = e.age = e.timer = 0;
-  e.hp = ENEMIES[kind].hp;
+  e.hp = ENEMIES[kind].hp * endlessHp(w);
   e.phase = w.rng.next();
   e.heading = w.rng.range(0, Math.PI * 2);
   e.state = 'move';
@@ -233,7 +234,13 @@ export function stepEnemies(w: World): void {
     const toY = dy / dist;
     e.age += dt;
 
-    if (e.kind === 'moth') thinkMoth(w, e, toX, toY);
+    if (e.state === 'flee') {
+      // Runs from the Eclipse. removeDead() takes it out once it is out of sight.
+      want.x = -toX;
+      want.y = -toY;
+      want.speed = BOSS.fleeSpeed;
+      e.timer -= dt;
+    } else if (e.kind === 'moth') thinkMoth(w, e, toX, toY);
     else if (e.kind === 'lurker') thinkLurker(w, e, toX, toY, dist);
     else if (e.kind === 'snuffer') thinkSnuffer(w, e, toX, toY, dist);
     else {
@@ -271,7 +278,7 @@ export function stepContacts(w: World): void {
     const e = w.enemies.at(i);
     const cfg = ENEMIES[e.kind];
     const reach = cfg.radius + PLAYER.radius;
-    if (e.hp <= 0 || (e.x - p.x) ** 2 + (e.y - p.y) ** 2 > reach * reach) continue;
+    if (e.hp <= 0 || e.state === 'flee' || (e.x - p.x) ** 2 + (e.y - p.y) ** 2 > reach * reach) continue;
 
     p.invulnerable = PLAYER.hurtInvulnerable;
     w.events.push({ type: 'hurt', x: e.x, y: e.y });
@@ -299,6 +306,10 @@ export function pushEnemiesAway(w: World, range: number, speed: number): void {
 export function removeDead(w: World): void {
   for (let i = w.enemies.count - 1; i >= 0; i--) {
     const e = w.enemies.at(i);
+    if (e.state === 'flee' && e.hp > 0 && (e.timer <= 0 || !isOnScreen(w.camera, e.x, e.y, -40))) {
+      w.enemies.removeAt(i);
+      continue;
+    }
     if (e.hp > 0) continue;
     const { kind, x, y, hasEmbers } = e;
     w.enemies.removeAt(i);

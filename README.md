@@ -4,7 +4,7 @@ You carry the last lantern in an endless night. Its light is your health, your a
 
 A top-down survival shooter for the browser, by Playgrain. It has no runtime dependencies and makes no network requests after loading.
 
-**Status:** milestone 3 of 6 (progression). Keyboard and mouse only for now.
+**Status:** milestone 4 of 6 (boss and ending). Keyboard and mouse only for now.
 
 ## Controls
 

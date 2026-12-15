@@ -2,6 +2,7 @@
 import { ENEMIES } from '../config.ts';
 import type { EnemyKind } from '../config.ts';
 import type { Fx } from '../render/fx.ts';
+import { damageBoss } from '../sim/boss.ts';
 import { trySpawn } from '../sim/spawner.ts';
 import { embersForLevel, gainEmbers, maxLight } from '../sim/upgrades.ts';
 import type { World } from '../sim/world.ts';
@@ -37,6 +38,10 @@ export class DebugPanel {
       const w = world();
       gainEmbers(w, embersForLevel(w.level) - w.levelEmbers);
     });
+    this.button('Summon the Eclipse', () => {
+      if (!world().boss) world().nextBossAt = world().time;
+    });
+    this.number('Hurt the Eclipse', 60, (v) => damageBoss(world(), v, 0));
     for (const kind of Object.keys(ENEMIES) as EnemyKind[]) {
       this.number(`Spawn ${kind}`, 10, (v) => {
         for (let i = 0; i < v; i++) trySpawn(world(), kind);
@@ -61,6 +66,7 @@ export class DebugPanel {
       `bolts     ${w.bolts.count}`,
       `embers    ${w.embers.count}`,
       `blooms    ${w.blooms.count}`,
+      `boss      ${w.boss ? `${w.boss.hp.toFixed(0)}/${w.boss.maxHp.toFixed(0)} ${w.boss.state}` : '-'}`,
       `orbs      ${w.orbs.count}`,
       `level     ${w.level} (${w.levelEmbers}/${embersForLevel(w.level)})`,
       `last light ${w.player.lastLightUses}x`,

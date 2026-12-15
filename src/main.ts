@@ -1,9 +1,10 @@
 import { Audio } from './audio/audio.ts';
-import { ENEMIES, FEEL, LEVEL, SIM } from './config.ts';
+import { BOSS, ENEMIES, FEEL, LEVEL, SIM } from './config.ts';
 import { Input } from './input/input.ts';
 import { Fx } from './render/fx.ts';
 import { Renderer } from './render/renderer.ts';
 import { Stage } from './render/stage.ts';
+import { continueIntoNight } from './sim/boss.ts';
 import { chooseUpgrade } from './sim/upgrades.ts';
 import { World } from './sim/world.ts';
 import { loadBest, recordRun } from './storage.ts';
@@ -25,18 +26,28 @@ let accumulator = 0; // s of simulation owed
 let hitStop = 0; // s of freeze left
 let diedAt = 0; // ms
 let offeredAt = 0; // ms
+let dawnTimer = 0; // s since the boss fell
+let victoryAt = 0; // ms
 
 const renderer = new Renderer(stage, fx, world);
 const screens = new Screens(document.querySelector<HTMLElement>('#ui')!, {
   start: () => {
-    if (state !== 'over' || restartAllowed()) start();
+    if (state === 'over' && !restartAllowed()) return;
+    if (state === 'victory' && !victoryReady()) return;
+    start();
   },
   resume,
-  quit,
+  quit: () => {
+    if (state !== 'victory' || victoryReady()) quit();
+  },
+  goOn,
   choose,
 });
 
 const restartAllowed = () => performance.now() - diedAt > FEEL.restartGuard * 1000;
+
+// Keeps a player who is still mashing buttons from skipping the victory screen.
+const victoryReady = () => performance.now() - victoryAt > BOSS.victoryGuard * 1000;
 
 function setState(next: ScreenName): void {
   state = next;
@@ -65,6 +76,29 @@ function quit(): void {
   newWorld();
   screens.showBest(loadBest());
   setState('title');
+}
+
+function goOn(): void {
+  if (state !== 'victory' || !victoryReady()) return;
+  continueIntoNight(world);
+  fx.dawn.rising = false;
+  input.clearPresses();
+  audio.relight();
+  setState('playing');
+}
+
+/** Freeze, then dawn, then the victory screen. */
+function stepDawn(dt: number): void {
+  const before = dawnTimer;
+  dawnTimer += dt;
+  if (before < BOSS.freeze && dawnTimer >= BOSS.freeze) {
+    fx.dawn.rising = true;
+    audio.dawn();
+  }
+  if (dawnTimer < BOSS.freeze + BOSS.dawnTime) return;
+  state = 'victory';
+  victoryAt = performance.now();
+  screens.showResults(world, recordRun(world));
 }
 
 function pause(): void {
@@ -101,6 +135,10 @@ function handleEvents(): void {
     audio.handle(e, world.player.x);
     if (e.type === 'hurt') hitStop = FEEL.hurtStop;
     if (e.type === 'kill' && ENEMIES[e.kind].heavy) hitStop = Math.max(hitStop, FEEL.heavyStop);
+    if (e.type === 'bossDown') {
+      dawnTimer = 0;
+      setState('dawn');
+    }
     if (e.type === 'death') {
       diedAt = performance.now();
       state = 'over';
@@ -117,7 +155,8 @@ function frame(now: number): void {
   last = now;
   const dt = Math.min(elapsed, SIM.step * SIM.maxCatchUpSteps);
 
-  if (state !== 'paused') {
+  if (state === 'dawn') stepDawn(dt);
+  if (state !== 'paused' && !(state === 'dawn' && dawnTimer < BOSS.freeze)) {
     fx.step(dt);
     fx.follow(world);
   }

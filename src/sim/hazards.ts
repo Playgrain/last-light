@@ -1,11 +1,12 @@
-/** Snuffer orbs, Burning Trail fires and Fireflies. */
-import { ARENA, ENEMIES, FIREFLY, PLAYER, SIM, SNUFFER, TRAIL } from '../config.ts';
+/** Dark orbs, Burning Trail fires and Fireflies. */
+import { ARENA, BOSS, ENEMIES, FIREFLY, PLAYER, SIM, SNUFFER, TRAIL } from '../config.ts';
 import { hitsObstacle } from './arena.ts';
 import { fireBolt } from './bolts.ts';
+import { damageBoss } from './boss.ts';
 import { pushEnemiesAway } from './enemies.ts';
 import { loseLight } from './player.ts';
 import { fireflyCount, trailDamage } from './upgrades.ts';
-import type { World } from './world.ts';
+import type { DeathCause, World } from './world.ts';
 
 export interface Orb {
   x: number;
@@ -15,6 +16,8 @@ export interface Orb {
   vx: number;
   vy: number;
   life: number;
+  damage: number;
+  cause: DeathCause;
 }
 
 export interface Fire {
@@ -23,17 +26,34 @@ export interface Fire {
   life: number;
 }
 
-export const createOrb = (): Orb => ({ x: 0, y: 0, prevX: 0, prevY: 0, vx: 0, vy: 0, life: 0 });
+export const createOrb = (): Orb => ({ x: 0, y: 0, prevX: 0, prevY: 0, vx: 0, vy: 0, life: 0, damage: 0, cause: 'snuffer' });
 export const createFire = (): Fire => ({ x: 0, y: 0, life: 0 });
 
+interface OrbKind {
+  speed: number; // u/s
+  life: number; // s
+  damage: number; // light
+  cause: DeathCause;
+}
+
+const SPIT: OrbKind = {
+  speed: SNUFFER.orbSpeed, life: SNUFFER.orbLife, damage: ENEMIES.snuffer.damage, cause: 'snuffer',
+};
+
 export function spitOrb(w: World, x: number, y: number, angle: number): void {
+  launchOrb(w, x, y, angle, SPIT);
+  w.events.push({ type: 'spit', x, y });
+}
+
+export function launchOrb(w: World, x: number, y: number, angle: number, kind: OrbKind): void {
   const o = w.orbs.add();
   o.x = o.prevX = x;
   o.y = o.prevY = y;
-  o.vx = Math.cos(angle) * SNUFFER.orbSpeed;
-  o.vy = Math.sin(angle) * SNUFFER.orbSpeed;
-  o.life = SNUFFER.orbLife;
-  w.events.push({ type: 'spit', x, y });
+  o.vx = Math.cos(angle) * kind.speed;
+  o.vy = Math.sin(angle) * kind.speed;
+  o.life = kind.life;
+  o.damage = kind.damage;
+  o.cause = kind.cause;
 }
 
 /** Destroys orbs around a point. Returns how many. */
@@ -65,11 +85,12 @@ export function stepOrbs(w: World): void {
     }
     // Dashing or protected players pass straight through.
     if (p.invulnerable > 0 || w.godMode || (o.x - p.x) ** 2 + (o.y - p.y) ** 2 > reach * reach) continue;
+    const { damage, cause } = o;
     w.orbs.removeAt(i);
     p.invulnerable = PLAYER.hurtInvulnerable;
     w.events.push({ type: 'hurt', x: o.x, y: o.y });
     pushEnemiesAway(w, PLAYER.hurtPushRadius, PLAYER.hurtPush);
-    loseLight(w, ENEMIES.snuffer.damage, 'snuffer');
+    loseLight(w, damage, cause);
     return;
   }
 }
@@ -89,6 +110,7 @@ export function stepFires(w: World): void {
   }
   if (w.fires.count === 0) return;
   const damage = trailDamage(w) * SIM.step;
+  if (w.boss && touchesFire(w, w.boss.x, w.boss.y, BOSS.radius)) damageBoss(w, damage, 0, true);
   for (let i = 0; i < w.enemies.count; i++) {
     const e = w.enemies.at(i);
     if (e.hp <= 0 || !touchesFire(w, e.x, e.y, ENEMIES[e.kind].radius)) continue;
@@ -129,6 +151,15 @@ export function stepFireflies(w: World): void {
     if (e.hp <= 0 || !lit || d >= best) continue;
     best = d;
     angle = Math.atan2(e.y - from.y, e.x - from.x);
+  }
+  const b = w.boss;
+  if (b && b.state !== 'rise') {
+    const d = Math.hypot(b.x - from.x, b.y - from.y) - BOSS.radius;
+    const lit = Math.hypot(b.x - w.player.x, b.y - w.player.y) - BOSS.radius < w.player.radius;
+    if (lit && d < best) {
+      best = d;
+      angle = Math.atan2(b.y - from.y, b.x - from.x);
+    }
   }
   if (best === Infinity) {
     w.fireflyTimer = 0;

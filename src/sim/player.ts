@@ -1,6 +1,7 @@
-import { DASH, FLARE, LAST_LIGHT, LIGHT, PLAYER, SHOT, SIM, TRAIL } from '../config.ts';
+import { BOSS, DASH, FLARE, LAST_LIGHT, LIGHT, PLAYER, SHOT, SIM, TRAIL } from '../config.ts';
 import { keepInArena, pushOutOfObstacles } from './arena.ts';
 import { fireBolt } from './bolts.ts';
+import { damageBoss } from './boss.ts';
 import { damageEnemy, pushEnemiesAway } from './enemies.ts';
 import { ensureEmberInReach } from './pickups.ts';
 import { addFire, popOrbs } from './hazards.ts';
@@ -155,6 +156,9 @@ function tryFlare(w: World): void {
     if (e.hp <= 0 || dx * dx + dy * dy > FLARE.radius ** 2) continue;
     damageEnemy(w, e, FLARE.damage, Math.atan2(dy, dx), FLARE.push);
   }
+  if (w.boss && Math.hypot(w.boss.x - p.x, w.boss.y - p.y) < FLARE.radius + BOSS.radius) {
+    damageBoss(w, FLARE.damage, Math.atan2(w.boss.y - p.y, w.boss.x - p.x));
+  }
 }
 
 function leaveTrail(w: World): void {
@@ -224,6 +228,7 @@ export function stepLantern(w: World): void {
       loseLight(w, drainRate(w) * SIM.step, 'dark');
     }
   }
-  const target = p.light > 0 ? lightRadius(p.light) : LAST_LIGHT.sparkRadius;
+  const full = p.light > 0 ? lightRadius(p.light) : LAST_LIGHT.sparkRadius;
+  const target = full * (w.dimmed > 0 && p.lastLight <= 0 ? BOSS.dimRadius : 1);
   p.radius += (target - p.radius) * (1 - Math.exp(-LIGHT.radiusEase * SIM.step));
 }

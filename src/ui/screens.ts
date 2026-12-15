@@ -1,15 +1,16 @@
-import { DASH, ENEMIES, FLARE, LIGHT, UPGRADES } from '../config.ts';
+import { BOSS, DASH, ENEMIES, FLARE, LIGHT, UPGRADES } from '../config.ts';
 import { UPGRADE_IDS, embersForLevel, maxLight } from '../sim/upgrades.ts';
 import type { World } from '../sim/world.ts';
 import type { Best } from '../storage.ts';
 import { icon } from './icons.ts';
 
-export type ScreenName = 'title' | 'playing' | 'levelUp' | 'paused' | 'over';
+export type ScreenName = 'title' | 'playing' | 'levelUp' | 'paused' | 'over' | 'dawn' | 'victory';
 
 export interface ScreenActions {
   start: () => void;
   resume: () => void;
   quit: () => void;
+  goOn: () => void;
   choose: (index: number) => void;
 }
 
@@ -24,6 +25,20 @@ export const formatScore = (n: number) => n.toLocaleString('en-US');
 function upgradeList(w: World): string {
   const taken = UPGRADE_IDS.filter((id) => w.upgrades[id] > 0);
   return taken.map((id) => `<li>${icon(id)}${UPGRADES[id].name} ${w.upgrades[id]}</li>`).join('');
+}
+
+const RESULTS = `
+  <dl class="stats">
+    <div><dd data-time></dd><dt>survived</dt></div>
+    <div><dd data-score></dd><dt>score</dt></div>
+    <div><dd data-kills></dd><dt>kills</dt></div>
+    <div><dd data-level></dd><dt>level</dt></div>
+  </dl>
+  <ul class="upgrades"></ul>`;
+
+function deathText(w: World): string {
+  if (w.deathCause === 'dark') return 'The dark swallowed you';
+  return `Taken by ${w.deathCause === 'eclipse' ? BOSS.name : ENEMIES[w.deathCause].name}`;
 }
 
 /** HTML over the canvas: HUD, title, pause and game over. */
@@ -83,15 +98,21 @@ export class Screens {
       <div class="screen" data-screen="over">
         <h2 data-cause></h2>
         <p class="record" hidden></p>
-        <dl class="stats">
-          <div><dd data-time></dd><dt>survived</dt></div>
-          <div><dd data-score></dd><dt>score</dt></div>
-          <div><dd data-kills></dd><dt>kills</dt></div>
-          <div><dd data-level></dd><dt>level</dt></div>
-        </dl>
-        <ul class="upgrades"></ul>
+        ${RESULTS}
         <button data-action="start">Relight the lantern</button>
         <p class="soft">Click, Space or Enter</p>
+      </div>
+      <div class="screen" data-screen="victory">
+        <div class="panel">
+          <h2>You brought the dawn</h2>
+          <p class="record" hidden></p>
+          ${RESULTS}
+          <div class="row">
+            <button data-action="goOn">Continue into the next night</button>
+            <button class="quiet" data-action="start">New run</button>
+            <button class="quiet" data-action="quit">Quit to title</button>
+          </div>
+        </div>
       </div>`;
     this.time = root.querySelector('.hud-time')!;
     this.score = root.querySelector('.hud-score')!;
@@ -110,6 +131,7 @@ export class Screens {
       if (action === 'start') actions.start();
       if (action === 'resume') actions.resume();
       if (action === 'quit') actions.quit();
+      if (action === 'goOn') actions.goOn();
       if (action === 'choose') actions.choose(Number(button!.dataset.index));
     });
   }
@@ -160,9 +182,9 @@ export class Screens {
   }
 
   showResults(w: World, records: { newTime: boolean; newScore: boolean }): void {
-    const cause = w.deathCause === 'dark' ? 'The dark swallowed you' : `Taken by ${ENEMIES[w.deathCause].name}`;
-    this.root.querySelector('[data-cause]')!.textContent = cause;
-    const over = this.root.querySelector('[data-screen=over]')!;
+    const name = w.won ? 'victory' : 'over';
+    const over = this.root.querySelector(`[data-screen=${name}]`)!;
+    if (!w.won) over.querySelector('[data-cause]')!.textContent = deathText(w);
     over.querySelector('[data-time]')!.textContent = formatTime(w.time);
     over.querySelector('[data-score]')!.textContent = formatScore(w.score);
     over.querySelector('[data-kills]')!.textContent = String(w.kills);
@@ -172,11 +194,12 @@ export class Screens {
     record.hidden = !records.newTime && !records.newScore;
     record.textContent =
       records.newTime && records.newScore ? 'New best time and score!' : records.newTime ? 'New best time!' : 'New best score!';
-    this.show('over');
+    this.show(name);
   }
 
   updateHud(w: World): void {
     const time = formatTime(w.time);
+    this.updateCall(w);
     if (time !== this.shownTime) this.time.textContent = this.shownTime = time;
     if (w.score !== this.shownScore) {
       this.shownScore = w.score;
@@ -195,10 +218,15 @@ export class Screens {
     const share = inLastLight ? p.lastLight / p.lastLightTotal : p.light / maxLight(w);
     this.fill.style.transform = `scaleX(${share})`;
     this.fill.style.background = inLastLight ? 'var(--core)' : p.light < LIGHT.low ? 'var(--danger)' : '';
-    this.call.hidden = !inLastLight;
     this.time.classList.toggle('surge', w.surging);
     this.updateSkill('dash', p.dashCooldown / DASH.cooldown, !inLastLight && p.light - DASH.cost >= LIGHT.minAfterSpend);
     this.updateSkill('flare', p.flareCooldown / FLARE.cooldown, !inLastLight && p.light - FLARE.cost >= LIGHT.minAfterSpend);
+  }
+
+  private updateCall(w: World): void {
+    const text = w.player.lastLight > 0 ? 'Reach an ember' : w.boss?.state === 'rise' ? 'The Eclipse rises' : '';
+    if (this.call.textContent !== text) this.call.textContent = text;
+    this.call.hidden = text === '';
   }
 
   private updateSkill(name: 'dash' | 'flare', waiting: number, affordable: boolean): void {

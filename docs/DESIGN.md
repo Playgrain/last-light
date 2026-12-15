@@ -315,3 +315,10 @@ Start now with milestone 1. First give me a plan of no more than 10 lines, then 
 | 3 | Fireflies rest during Last Light | The player cannot shoot in that state. |
 | 3 | Runs abandoned from the pause menu count for the best results | Not specified. Nobody should lose a record by restarting. |
 | 3 | Husks resist knockback | Not specified. Makes them feel heavy. |
+| 4 | The Eclipse has 120 HP plus 15 for each player level above 1 | With 120 HP, bots with many upgrades won in about 20 s and hardly saw phase 3. Now a fight lasts about 75 to 90 s. |
+| 4 | The boss does one attack at a time, and rests 1.1 s after a charge | Not specified. Keeps every wind-up readable and gives a moment to strike. |
+| 4 | A charge only starts on screen, and its direction is final 0.45 s before it starts | Not specified. The marked lane can be trusted. |
+| 4 | Boss orbs cost 12 light and can be shot, flared or dashed through, like Snuffer orbs | Not specified. |
+| 4 | A red glow at the screen edge shows where the boss is when out of view | Fairness pillar. |
+| 4 | Continuing gives at least 50 light and 2 calm seconds | Not specified. A win at 1 light should not end at once. |
+| 4 | Wildfire explosions do not hurt the boss | Not specified. Keeps the fight about aiming. |

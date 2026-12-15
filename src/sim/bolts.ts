@@ -1,5 +1,6 @@
-import { ARENA, ENEMIES, SHOT, SIM, SNUFFER } from '../config.ts';
+import { ARENA, BOSS, ENEMIES, SHOT, SIM, SNUFFER } from '../config.ts';
 import { hitsObstacle } from './arena.ts';
+import { damageBoss } from './boss.ts';
 import { MAX_ENEMY_RADIUS, damageEnemy } from './enemies.ts';
 import { popOrbs } from './hazards.ts';
 import { boltDamage, pierceCount } from './upgrades.ts';
@@ -49,6 +50,12 @@ function hitEnemies(w: World, b: Bolt): boolean {
   return false;
 }
 
+function hitBoss(w: World, b: Bolt): boolean {
+  if (!w.boss || Math.hypot(w.boss.x - b.x, w.boss.y - b.y) > BOSS.radius + SHOT.radius) return false;
+  damageBoss(w, b.damage, b.angle);
+  return true;
+}
+
 export function stepBolts(w: World): void {
   for (let i = w.bolts.count - 1; i >= 0; i--) {
     const b = w.bolts.at(i);
@@ -67,6 +74,6 @@ export function stepBolts(w: World): void {
       continue;
     }
     const orbReach = SHOT.radius + SNUFFER.orbRadius + SNUFFER.orbLeniency;
-    if (popOrbs(w, b.x, b.y, orbReach) > 0 || hitEnemies(w, b)) w.bolts.removeAt(i);
+    if (popOrbs(w, b.x, b.y, orbReach) > 0 || hitEnemies(w, b) || hitBoss(w, b)) w.bolts.removeAt(i);
   }
 }

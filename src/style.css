@@ -237,6 +237,16 @@ button.card:focus-visible {
   color: var(--lantern);
 }
 
+.panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(14 * var(--u));
+  padding: calc(36 * var(--u)) calc(48 * var(--u));
+  border-radius: calc(28 * var(--u));
+  background: rgb(22 15 54 / 0.94);
+}
+
 .record,
 .best {
   color: var(--lantern);

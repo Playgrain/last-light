@@ -1,8 +1,10 @@
-import { ARENA, BLOOM, SCORE, SIM, SPAWN } from '../config.ts';
+import { ARENA, BLOOM, BOSS, SCORE, SIM, SPAWN } from '../config.ts';
 import type { EnemyKind, UpgradeId } from '../config.ts';
 import { createObstacles } from './arena.ts';
 import type { Obstacle } from './arena.ts';
 import { createBolt, stepBolts } from './bolts.ts';
+import { checkVictory, startBoss, stepBoss, stepBossContact } from './boss.ts';
+import type { Boss } from './boss.ts';
 import { createCamera, stepCamera } from './camera.ts';
 import { createEnemy, removeDead, stepContacts, stepEnemies } from './enemies.ts';
 import { Grid } from './grid.ts';
@@ -25,7 +27,7 @@ export interface Commands {
   flare: boolean; // true for the one step in which it was pressed
 }
 
-export type DeathCause = EnemyKind | 'dark';
+export type DeathCause = EnemyKind | 'dark' | 'eclipse';
 
 /** Things that happened, for effects and sound. The reader empties the list. */
 export type GameEvent =
@@ -34,6 +36,11 @@ export type GameEvent =
   | { type: 'empty' | 'ember' | 'bloom' | 'hurt' | 'death'; x: number; y: number }
   | { type: 'flare' | 'lastLight' | 'relight' | 'surge' | 'levelUp'; x: number; y: number }
   | { type: 'spark' | 'spit' | 'orbPop' | 'explode'; x: number; y: number }
+  | {
+      type: 'bossRise' | 'bossRing' | 'bossCharge' | 'bossDim' | 'bossSummon' | 'bossDown';
+      x: number;
+      y: number;
+    }
   | { type: 'windup'; x: number; y: number; kind: EnemyKind };
 
 export class World {
@@ -64,6 +71,15 @@ export class World {
   readonly upgrades = noUpgrades();
   /** The cards of a level-up. The world stands still while this is set. */
   offers: UpgradeId[] | null = null;
+  boss: Boss | null = null;
+  nextBossAt = BOSS.at;
+  bossesBeaten = 0;
+  /** The boss is beaten. The world stands still until continueIntoNight(). */
+  won = false;
+  /** Time at which endless mode began, or -1. */
+  endlessSince = -1;
+  /** Seconds left of the boss halving the lantern. */
+  dimmed = 0;
   fireflyTimer = 0;
   nextEnemyId = 1;
   spawnTimer = SPAWN.first;
@@ -83,21 +99,28 @@ export class World {
     return this.points + Math.floor(this.time) * SCORE.perSecond;
   }
 
-  /** Advances one fixed step. Does nothing once the player is dead or while upgrades are offered. */
+  /** Advances one fixed step. Does nothing once the player is dead, has won, or is choosing an upgrade. */
   step(): void {
     this.rememberPositions();
-    if (!this.player.alive || this.offers) return;
+    if (!this.player.alive || this.offers || this.won) return;
     this.time += SIM.step;
+
+    this.dimmed = Math.max(0, this.dimmed - SIM.step);
+    if (!this.boss && this.time >= this.nextBossAt) startBoss(this);
 
     stepPlayer(this);
     stepSpawner(this);
+    stepBoss(this);
     this.rebuildGrid();
     stepEnemies(this);
     this.rebuildGrid();
     stepFireflies(this);
     stepBolts(this);
     stepFires(this);
+    checkVictory(this);
+    if (this.won) return;
     stepContacts(this);
+    stepBossContact(this);
     if (this.player.alive) stepOrbs(this);
     removeDead(this);
     if (this.player.alive) {
@@ -124,6 +147,10 @@ export class World {
     p.prevRadius = p.radius;
     this.camera.prevX = this.camera.x;
     this.camera.prevY = this.camera.y;
+    if (this.boss) {
+      this.boss.prevX = this.boss.x;
+      this.boss.prevY = this.boss.y;
+    }
     for (const pool of [this.enemies, this.bolts, this.embers, this.orbs]) {
       for (let i = 0; i < pool.count; i++) {
         const o = pool.at(i);

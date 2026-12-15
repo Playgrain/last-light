@@ -42,9 +42,11 @@ The camera lives in the sim because spawn points depend on what is visible. Shak
 - Use mouse events for buttons: pointer events miss a second button pressed while the first is held.
 - Never read an upgradable number from `config.ts` directly. Use the functions in `sim/upgrades.ts` (`fireRate(w)`, `maxLight(w)`).
 - While `world.offers` is set, `step()` does nothing until `chooseUpgrade()` is called.
+- The boss is `world.boss`, not an enemy in the pool. Anything that damages enemies must also call `damageBoss()`.
+- `world.won` freezes the world until `continueIntoNight()`. `main.ts` plays freeze, dawn and victory screen in that time.
 - No runtime dependencies, image files, audio files or network requests.
 
 ## Status
 
-Milestones 1 (core feel), 2 (full light system) and 3 (progression) are done. Stop after each milestone and wait for feedback.
-Not there yet: boss and endless mode (4); settings, music, hints, touch, gamepad (5); release (6).
+Milestones 1 (core feel), 2 (full light system), 3 (progression) and 4 (boss and ending) are done. Stop after each milestone and wait for feedback.
+Not there yet: settings, music, hints, touch, gamepad (5); release (6).

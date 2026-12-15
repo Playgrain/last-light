@@ -1,4 +1,4 @@
-import { ARENA, BLOOM, COLORS, EMBER, ENEMIES, FEEL, LIGHT, LURKER, SNUFFER, TRAIL, VIEW } from '../config.ts';
+import { ARENA, BLOOM, BOSS, COLORS, EMBER, ENEMIES, FEEL, LIGHT, LURKER, SNUFFER, TRAIL, VIEW } from '../config.ts';
 import type { EnemyKind } from '../config.ts';
 import { isOnScreen } from '../sim/camera.ts';
 import type { Enemy } from '../sim/enemies.ts';
@@ -6,6 +6,7 @@ import { fireflyPosition } from '../sim/hazards.ts';
 import { nearestGlow } from '../sim/pickups.ts';
 import { fireflyCount, maxLight } from '../sim/upgrades.ts';
 import type { World } from '../sim/world.ts';
+import { drawBoss } from './boss.ts';
 import type { Fx } from './fx.ts';
 import { Scenery } from './scenery.ts';
 import { coreGlow, dangerGlow, fogSprite, holeSprite, huskGlow, lanternGlow, lurkerGlow, mothGlow, snufferGlow, stamp, warmGlow } from './sprites.ts';
@@ -85,6 +86,7 @@ export class Renderer {
     this.drawGlows(lanternX, lanternY, radius);
     g.globalCompositeOperation = 'source-over';
     g.globalAlpha = 1;
+    if (w.boss) drawBoss(g, w.boss, mix(w.boss.prevX, w.boss.x, alpha), mix(w.boss.prevY, w.boss.y, alpha), fx.time);
     for (let i = 0; i < w.enemies.count; i++) this.drawEyes(w.enemies.at(i));
     if (p.lastLight > 0) this.drawEmberTrail(px, py);
     this.drawEmbers();
@@ -98,6 +100,8 @@ export class Renderer {
     if (p.alive) this.drawLantern(lanternX, lanternY);
     if (p.lastLight > 0) this.drawCountdown(px, py);
     this.drawBloomGlints(left, top);
+    if (w.boss) this.drawBossGlint(left, top);
+    if (fx.dawn.reach > 0) this.drawDawn(px, py, lanternX, lanternY);
     if (fx.hurt > 0) this.drawHurtEdge(left, top);
     g.globalAlpha = 1;
   }
@@ -151,6 +155,10 @@ export class Renderer {
       const b = w.blooms.at(i);
       d.globalAlpha = 0.75;
       stamp(d, holeSprite, b.x, b.y, 85 * Math.min(1, b.age / BLOOM.growTime));
+    }
+    if (w.boss) {
+      d.globalAlpha = 0.6;
+      stamp(d, holeSprite, w.boss.x, w.boss.y, BOSS.radius * 2.6);
     }
     for (let i = 0; i < w.fires.count; i++) {
       const f = w.fires.at(i);
@@ -488,16 +496,10 @@ export class Renderer {
   /** A soft light at the edge of the screen for each bloom out of view. */
   private drawBloomGlints(left: number, top: number): void {
     const { g, fx, stage, world: w } = this;
-    const halfW = stage.viewWidth / 2;
-    const halfH = VIEW.height / 2;
     for (let i = 0; i < w.blooms.count; i++) {
       const b = w.blooms.at(i);
       if (b.age < BLOOM.growTime || isOnScreen(w.camera, b.x, b.y, 0)) continue;
-      const dx = b.x - (left + halfW);
-      const dy = b.y - (top + halfH);
-      const k = Math.min((halfW - 16) / Math.abs(dx), (halfH - 16) / Math.abs(dy));
-      const x = left + halfW + dx * k;
-      const y = top + halfH + dy * k;
+      const { x, y } = edgePoint(left, top, stage.viewWidth, b.x, b.y);
       g.globalCompositeOperation = 'lighter';
       g.globalAlpha = 0.5 + Math.sin(fx.time * 3 + i) * 0.15;
       stamp(g, warmGlow, x, y, 36);
@@ -507,6 +509,52 @@ export class Renderer {
       g.arc(x, y, 3, 0, TAU);
       g.fill();
     }
+    g.globalAlpha = 1;
+  }
+
+  /** Shows where the boss is while it is out of view. */
+  private drawBossGlint(left: number, top: number): void {
+    const { g, fx, stage, world: w } = this;
+    const b = w.boss!;
+    if (isOnScreen(w.camera, b.x, b.y, -BOSS.radius)) return;
+    const { x, y } = edgePoint(left, top, stage.viewWidth, b.x, b.y);
+    g.globalCompositeOperation = 'lighter';
+    g.globalAlpha = 0.8 + Math.sin(fx.time * 6) * 0.2;
+    stamp(g, dangerGlow, x, y, 70);
+    g.globalCompositeOperation = 'source-over';
+    g.globalAlpha = 1;
+  }
+
+  /** The arena in full color, inside a circle that grows from where the boss fell. */
+  private drawDawn(px: number, py: number, lanternX: number, lanternY: number): void {
+    const { g, fx, world: w } = this;
+    const { x, y, reach } = fx.dawn;
+    const radius = reach * reach * 2400;
+    g.save();
+    g.beginPath();
+    g.arc(x, y, radius, 0, TAU);
+    g.clip();
+    this.scenery.drawGround(g, true);
+    this.scenery.drawObstacles(g, true);
+    this.scenery.drawTrees(g, true);
+    this.drawBloomPlants();
+    this.drawBloomCores();
+    this.drawPlayer(px, py);
+    if (w.player.alive) this.drawLantern(lanternX, lanternY);
+    // Low morning sun.
+    g.globalCompositeOperation = 'soft-light';
+    g.globalAlpha = 0.55;
+    g.fillStyle = '#FFC98A';
+    g.fillRect(-400, -400, ARENA.width + 800, ARENA.height + 800);
+    g.restore();
+    this.drawParticles(true);
+    if (reach >= 1) return;
+    g.globalAlpha = 1 - reach * 0.5;
+    g.strokeStyle = COLORS.core;
+    g.lineWidth = 14;
+    g.beginPath();
+    g.arc(x, y, radius, 0, TAU);
+    g.stroke();
     g.globalAlpha = 1;
   }
 
@@ -698,6 +746,14 @@ function lurkerPath(g: G, r: number, t: number, e: Enemy): void {
   g.quadraticCurveTo(0, r * 0.5, -r * 0.6, r * 0.9);
   g.quadraticCurveTo(-r * 0.9, r * 0.45, -r * 1.5, r * 0.8);
   g.closePath();
+}
+
+/** Where the line from the middle of the screen to a point leaves the screen. */
+function edgePoint(left: number, top: number, width: number, x: number, y: number): { x: number; y: number } {
+  const cx = left + width / 2;
+  const cy = top + VIEW.height / 2;
+  const k = Math.min((width / 2 - 16) / Math.abs(x - cx), (VIEW.height / 2 - 16) / Math.abs(y - cy));
+  return { x: cx + (x - cx) * k, y: cy + (y - cy) * k };
 }
 
 const HUSK_FACES = [[0, -0.5], [-0.42, 0.05], [0.42, 0.05]] as const;

@@ -68,6 +68,7 @@ export function surgePhase(time: number): 'normal' | 'surge' | 'calm' {
 }
 
 export function stepSpawner(w: World): void {
+  if (w.boss) return;
   const phase = surgePhase(w.time);
   if (phase === 'surge' && !w.surging) w.events.push({ type: 'surge', x: w.player.x, y: w.player.y });
   w.surging = phase === 'surge';
@@ -75,7 +76,7 @@ export function stepSpawner(w: World): void {
 
   w.spawnTimer -= SIM.step * (w.surging ? SURGE.rate : 1);
   if (w.spawnTimer > 0) return;
-  w.spawnTimer += spawnInterval(w.time);
+  w.spawnTimer += w.endlessSince < 0 ? spawnInterval(w.time) : SPAWN.intervalEnd;
   const kind = chooseKind(w);
   if (trySpawn(w, kind)) w.seen.add(kind);
 }

@@ -1,4 +1,4 @@
-import { COLORS, ENEMIES, FEEL, FLARE, LAST_LIGHT, WILDFIRE } from '../config.ts';
+import { BOSS, COLORS, ENEMIES, FEEL, FLARE, LAST_LIGHT, WILDFIRE } from '../config.ts';
 import { Pool } from '../sim/pool.ts';
 import { Rng } from '../sim/rng.ts';
 import type { GameEvent, World } from '../sim/world.ts';
@@ -49,6 +49,8 @@ export class Fx {
   flareLight = 0;
   /** 1 right after relighting, fading to 0. */
   relit = 0;
+  /** Share of the arena reached by the dawn, spreading from x, y. */
+  readonly dawn = { x: 0, y: 0, reach: 0, rising: false };
   shake = 0;
   recoil = 0;
   sputter = 0;
@@ -66,6 +68,8 @@ export class Fx {
     this.flareLight = this.relit = this.streak.alpha = 0;
     this.shake = this.recoil = this.sputter = this.hurt = 0;
     this.dead = -1;
+    this.dawn.reach = 0;
+    this.dawn.rising = false;
   }
 
   handle(e: GameEvent): void {
@@ -136,6 +140,31 @@ export class Fx {
         this.ring(e.x, e.y, 120, 0.5, COLORS.core);
         this.burst(e.x, e.y, 20, 260, 0, Math.PI, '#FFF3DC', 2.5, 0.7, true);
         break;
+      case 'bossRise':
+        this.addShake(FEEL.hurtShake);
+        this.ring(e.x, e.y, 260, 1.2, COLORS.danger);
+        break;
+      case 'bossRing':
+        this.addShake(FEEL.killShake);
+        this.ring(e.x, e.y, 120, 0.3, COLORS.lantern);
+        break;
+      case 'bossSummon':
+        this.ring(e.x, e.y, 130, 0.5, '#FF7AD9');
+        break;
+      case 'bossDim':
+        this.ring(e.x, e.y, 320, 1.2, '#6B5AA8');
+        break;
+      case 'bossCharge':
+        break; // The marked lane announces it.
+      case 'bossDown':
+        this.addShake(FEEL.maxShake);
+        this.dawn.x = e.x;
+        this.dawn.y = e.y;
+        this.ring(e.x, e.y, 420, 1.1, COLORS.core);
+        this.flash(e.x, e.y, 420, 0.9);
+        this.burst(e.x, e.y, 60, 620, 0, Math.PI, '#FFC23D', 5, 1.2, true);
+        this.burst(e.x, e.y, 30, 380, 0, Math.PI, '#FFF3DC', 4, 1.4, true);
+        break;
       case 'windup':
         if (e.kind !== 'lurker') break;
         this.burst(e.x, e.y, 6, 90, 0, Math.PI, '#FF3B30', 2.5, 0.5, true);
@@ -171,6 +200,8 @@ export class Fx {
     this.sputter = Math.max(0, this.sputter - dt * 4);
     this.hurt = Math.max(0, this.hurt - dt * 3);
     this.flareLight = Math.max(0, this.flareLight - dt / FEEL.flareLight);
+    const spread = this.dawn.rising ? dt / BOSS.dawnTime : -dt / 1.2;
+    this.dawn.reach = Math.max(0, Math.min(1, this.dawn.reach + spread));
     this.streak.alpha = Math.max(0, this.streak.alpha - dt * 4.5);
     this.relit = Math.max(0, this.relit - dt * 1.6);
     for (let i = this.rings.count - 1; i >= 0; i--) {

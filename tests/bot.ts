@@ -1,4 +1,4 @@
-import { ARENA, SIM } from '../src/config.ts';
+import { ARENA, BOSS, SIM } from '../src/config.ts';
 import { nearestGlow } from '../src/sim/pickups.ts';
 import { Rng } from '../src/sim/rng.ts';
 import { chooseUpgrade } from '../src/sim/upgrades.ts';
@@ -64,6 +64,30 @@ export class Bot {
         c.aimX = Math.cos(a) * d;
         c.aimY = Math.sin(a) * d;
         c.fire = d < this.fireRange;
+      }
+    }
+
+    const b = w.boss;
+    if (b) {
+      const dx = b.x - p.x;
+      const dy = b.y - p.y;
+      const center = Math.hypot(dx, dy) || 1;
+      const d = center - BOSS.radius;
+      if (d < 200) {
+        mx -= (dx / center) * ((200 - d) / 200) * 4;
+        my -= (dy / center) * ((200 - d) / 200) * 4;
+      }
+      if (b.state === 'chargeWarn' || b.state === 'charge') {
+        const side = Math.sign(Math.cos(b.heading) * -dy + Math.sin(b.heading) * dx) || 1;
+        mx += Math.sin(b.heading) * -side * 5;
+        my += Math.cos(b.heading) * side * 5;
+        if (b.state === 'charge' && d < 120) panic = true;
+      }
+      if (d < best && b.state !== 'rise') {
+        const a = Math.atan2(dy, dx) + this.error;
+        c.aimX = Math.cos(a) * center;
+        c.aimY = Math.sin(a) * center;
+        c.fire = d < this.fireRange + 100;
       }
     }
 

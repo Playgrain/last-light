@@ -1,4 +1,4 @@
-import { ARENA, BLOOM, EMBER, ENEMIES, LAST_LIGHT, PLAYER, SIM } from '../config.ts';
+import { ARENA, BLOOM, BOSS, EMBER, ENEMIES, LAST_LIGHT, PLAYER, SIM } from '../config.ts';
 import { hitsObstacle, keepInArena, pushOutOfObstacles } from './arena.ts';
 import { gainLight } from './player.ts';
 import { gainEmbers, magnetRadius } from './upgrades.ts';
@@ -39,8 +39,8 @@ function addEmber(w: World, x: number, y: number, speed: number): void {
   m.flying = -1;
 }
 
-export function dropEmbers(w: World, x: number, y: number, count: number): void {
-  for (let i = 0; i < count; i++) addEmber(w, x, y, EMBER.popSpeed);
+export function dropEmbers(w: World, x: number, y: number, count: number, speed = EMBER.popSpeed): void {
+  for (let i = 0; i < count; i++) addEmber(w, x, y, speed);
 }
 
 /** The closest ember or grown bloom, or null if there is none. */
@@ -83,6 +83,7 @@ export function ensureEmberInReach(w: World): void {
 }
 
 function isOnEnemy(w: World, x: number, y: number): boolean {
+  if (w.boss && Math.hypot(w.boss.x - x, w.boss.y - y) < BOSS.radius + EMBER.magnetRadius) return true;
   for (let i = 0; i < w.enemies.count; i++) {
     const e = w.enemies.at(i);
     if (Math.hypot(e.x - x, e.y - y) < ENEMIES[e.kind].radius + EMBER.magnetRadius) return true;
@@ -150,7 +151,7 @@ export function stepBlooms(w: World): void {
 
   w.bloomTimer -= SIM.step;
   if (w.bloomTimer > 0) return;
-  w.bloomTimer += BLOOM.interval;
+  w.bloomTimer += w.boss ? BOSS.bloomEvery : BLOOM.interval;
   if (w.blooms.count < BLOOM.max) growBloom(w);
 }
 

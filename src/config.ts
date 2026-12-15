@@ -288,6 +288,61 @@ export const SPAWN = {
   maxAlive: 120, // count
 };
 
+/** The Eclipse. */
+export const BOSS = {
+  name: 'the Eclipse',
+  at: 420, // s when it rises
+  hp: 120, // hp at level 1
+  hpPerLevel: 15, // hp more for each player level above 1
+  points: 1000, // score
+  radius: 55, // u
+  speed: 55, // u/s while drifting
+  damage: 25, // light lost on touch
+  phase2: 0.66, // share of health where phase 2 starts
+  phase3: 0.33, // share of health where phase 3 starts
+  riseTime: 2.5, // s, harmless and untouchable
+  riseDistance: 300, // u from the player
+  fleeTime: 2.5, // s the remaining enemies have to run away
+  fleeSpeed: 280, // u/s
+  flash: 0.07, // s
+  embersPerTenth: 3, // embers for each 10% of health lost
+  emberSpeed: 420, // u/s they are thrown out
+  bloomEvery: 5, // s between blooms during the fight
+  orbSpeed: 165, // u/s
+  orbLife: 6, // s
+  orbDamage: 12, // light
+  ringEvery: 3.4, // s
+  ringWarn: 0.7, // s
+  ringSlots: 27, // orb places in a full ring
+  ringGaps: 3, // gaps in the ring
+  gapSlots: 3, // orb places missing per gap
+  chargeEvery: 7, // s
+  chargeWarn: 1, // s
+  chargeLock: 0.45, // s before the charge when its direction is final
+  chargeSpeed: 640, // u/s
+  chargeDistance: 900, // u
+  recover: 1.1, // s it rests after a charge
+  summonEvery: 10, // s
+  moths: 4, // count
+  dimEvery: 12, // s
+  dimWarn: 1.5, // s
+  dimTime: 3, // s
+  dimRadius: 0.5, // lantern radius multiplier
+  spiralEvery: 0.13, // s
+  spiralTurn: 0.31, // rad per shot
+  spiralArms: 3, // orbs per shot
+  freeze: 0.7, // s the world freezes when it dies
+  dawnTime: 2.6, // s the dawn takes to cross the arena
+  victoryGuard: 0.6, // s before the victory screen takes presses
+};
+
+export const ENDLESS = {
+  hpPerMinute: 0.1, // extra enemy health per minute, share of base
+  bossEvery: 300, // s
+  breather: 2, // s before the first enemy
+  minLight: 50, // light you continue with at least
+};
+
 export const SURGE = {
   every: 60, // s
   length: 10, // s
