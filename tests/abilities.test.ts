@@ -70,7 +70,7 @@ describe('Last Light state', () => {
     expect(w.player.vx).toBeCloseTo(PLAYER.speed * LAST_LIGHT.speed, 3);
   });
 
-  it.each(['ember', 'bloom'])('relights to 20 with any %s and pushes enemies away', (kind) => {
+  it.each(['ember', 'bloom'])('relights with any %s and pushes enemies away', (kind) => {
     const w = quietWorld();
     enterLastLight(w);
     const e = spawnEnemy(w, 'shade', w.player.x + 100, w.player.y);

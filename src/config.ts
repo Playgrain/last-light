@@ -51,7 +51,7 @@ export const LAST_LIGHT = {
   invulnerable: 1, // s
   speed: 1.15, // movement speed multiplier
   sparkRadius: 46, // u, lantern radius in this state
-  relight: 20, // light after collecting an ember
+  relight: 30, // light after collecting an ember
   emberRange: 500, // u, an ember is created if none is this close
   emberMin: 300, // u, distance of the created ember
   emberMax: 450, // u
@@ -87,8 +87,9 @@ export const BLOOM = {
 };
 
 export const SHOT = {
-  cost: 1.5, // light
+  cost: 1.35, // light
   extraBoltCost: 0.5, // light per extra bolt from Twin Flame
+  quickMatchSaving: 0.05, // share of the base cost saved per level of Quick Match
   spread: 0.12, // rad between the bolts of one shot
   rate: 4, // bolts per s
   speed: 700, // u/s
@@ -156,7 +157,7 @@ export const UPGRADES: Record<UpgradeId, UpgradeConfig> = {
   brightWick: { name: 'Bright Wick', text: '+15 maximum light, and 15 light now', amount: 15 /* light */, max: 4 },
   slowBurn: { name: 'Slow Burn', text: 'Your light drains 20% slower', amount: 0.2 /* share of base */, max: 3 },
   thriftyFlame: { name: 'Thrifty Flame', text: 'Shots cost 15% less', amount: 0.15 /* share of base */, max: 3 },
-  quickMatch: { name: 'Quick Match', text: '+20% fire rate', amount: 0.2 /* share of base */, max: 4 },
+  quickMatch: { name: 'Quick Match', text: '+20% fire rate, and shots cost 5% less', amount: 0.2 /* share of base */, max: 4 },
   twinFlame: { name: 'Twin Flame', text: '+1 bolt per shot, +0.5 light per shot', amount: 1 /* bolts */, max: 2 },
   piercingRay: { name: 'Piercing Ray', text: 'Bolts pass through 1 more enemy', amount: 1 /* enemies */, max: 2 },
   hotCore: { name: 'Hot Core', text: '+0.5 bolt damage', amount: 0.5 /* hp */, max: 4 },
@@ -278,7 +279,7 @@ export const ENEMY = {
 
 export const SPAWN = {
   first: 0.4, // s until the first enemy
-  intervalStart: 1.6, // s between spawns at 0:00
+  intervalStart: 2, // s between spawns at 0:00
   intervalEnd: 0.45, // s between spawns from rampEnd on
   rampEnd: 390, // s
   margin: 34, // u outside the visible screen

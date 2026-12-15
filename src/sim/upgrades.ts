@@ -17,7 +17,8 @@ const bonus = (w: World, id: UpgradeId) => w.upgrades[id] * UPGRADES[id].amount;
 export const maxLight = (w: World) => LIGHT.max + bonus(w, 'brightWick');
 export const drainRate = (w: World) => LIGHT.drain * (1 - bonus(w, 'slowBurn'));
 export const shotCost = (w: World) =>
-  SHOT.cost * (1 - bonus(w, 'thriftyFlame')) + w.upgrades.twinFlame * SHOT.extraBoltCost;
+  SHOT.cost * (1 - bonus(w, 'thriftyFlame') - w.upgrades.quickMatch * SHOT.quickMatchSaving) +
+  w.upgrades.twinFlame * SHOT.extraBoltCost;
 export const fireRate = (w: World) => SHOT.rate * (1 + bonus(w, 'quickMatch'));
 export const boltCount = (w: World) => 1 + bonus(w, 'twinFlame');
 export const pierceCount = (w: World) => bonus(w, 'piercingRay');

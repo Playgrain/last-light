@@ -328,3 +328,7 @@ Start now with milestone 1. First give me a plan of no more than 10 lines, then 
 | 5 | With reduced flashing, a flare lights only the area around the player | The full-screen brightening is what the setting must remove. |
 | 5 | Quality returns to full if drawing less does not raise the frame rate | Not specified. Some devices limit the frame rate to save power. |
 | 5 | Short hints replace the controls text on the title screen. Controls are listed on the pause screen | Follows "teach by playing". |
+| 6 | Spawning starts at 1 enemy every 2 s, not 1.6 | With the original numbers more than half of the rookie bot's runs ended before 2:00. The brief wants 2 to 4 minutes. With the three changes here, its typical run went from about 1:50 to about 3:10. |
+| 6 | Shots cost 1.35 light, not 1.5 | Same reason. A miss still hurts, but a few of them no longer end the run. |
+| 6 | Relighting gives 30 light, not 20 | Same reason. With 20, two hits put you back in Last Light. |
+| 6 | Quick Match also makes shots 5% cheaper per level | It was a trap: firing faster burned light faster, and bots that always took it won less than half as often. |

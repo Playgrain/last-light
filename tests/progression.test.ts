@@ -105,6 +105,7 @@ describe('upgrades', () => {
     expect(shotCost(worldWith('thriftyFlame', 3))).toBeCloseTo(SHOT.cost * 0.55);
     expect(shotCost(worldWith('twinFlame', 2))).toBeCloseTo(SHOT.cost + 1);
     expect(fireRate(worldWith('quickMatch', 4))).toBeCloseTo(SHOT.rate * 1.8);
+    expect(shotCost(worldWith('quickMatch', 4))).toBeCloseTo(SHOT.cost * 0.8);
     expect(boltDamage(worldWith('hotCore', 4))).toBe(3);
     expect(magnetRadius(worldWith('magnet', 3))).toBe(EMBER.magnetRadius * 2.5);
     expect(moveSpeed(worldWith('lightFeet', 3))).toBeCloseTo(PLAYER.speed * 1.24);
