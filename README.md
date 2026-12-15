@@ -41,6 +41,15 @@ npm run preview   # serve the production build from dist/
 
 In development, the backquote key or F2 opens the debug panel.
 
+## Publish to GitHub Pages
+
+Nothing is published automatically. The workflow in `.github/workflows/pages.yml` runs only when you start it.
+
+1. Once, in the repository settings under Pages, set the source to "GitHub Actions". On GitHub's free plan this needs a public repository.
+2. Under Actions, choose "Deploy to GitHub Pages", then "Run workflow". It runs all checks first and publishes only if they pass.
+
+The build in `dist/` is plain static files with relative paths, so it also works from any folder on any web host.
+
 ## Project layout
 
 - `src/config.ts`: every tunable number, with its unit
