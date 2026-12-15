@@ -295,7 +295,8 @@ function frame(now: number): void {
     }
     audio.update(world);
     screens.updateHud(world);
-    screens.showHint(hints.text(input.device));
+    // The steps above may have opened another screen, such as the level-up cards.
+    if (state === 'playing') screens.showHint(hints.text(input.device));
   }
   audio.playMusic(mood());
   renderer.draw(Math.min(1, accumulator / SIM.step));
