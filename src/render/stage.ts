@@ -1,4 +1,4 @@
-import { VIEW } from '../config.ts';
+import { QUALITY, VIEW } from '../config.ts';
 
 /** Sizes the stage to the window, adding bars when the window is too narrow or too wide. */
 export class Stage {
@@ -10,6 +10,8 @@ export class Stage {
   cssScale = 1;
   left = 0;
   top = 0;
+  /** Most canvas pixels per CSS pixel. Lowered when frames run slow. */
+  private maxRatio: number = QUALITY.levels[0]!.pixelRatio;
   readonly canvas: HTMLCanvasElement;
   private readonly element: HTMLElement;
 
@@ -18,6 +20,11 @@ export class Stage {
     this.canvas = canvas;
     this.resize();
     addEventListener('resize', () => this.resize());
+  }
+
+  setMaxRatio(ratio: number): void {
+    this.maxRatio = ratio;
+    this.resize();
   }
 
   private resize(): void {
@@ -36,7 +43,7 @@ export class Stage {
     style.height = `${height}px`;
     style.setProperty('--u', `${this.cssScale}px`);
 
-    const ratio = Math.min(VIEW.maxPixelRatio, devicePixelRatio || 1);
+    const ratio = Math.min(this.maxRatio, devicePixelRatio || 1);
     this.canvas.width = Math.max(1, Math.round(width * ratio));
     this.canvas.height = Math.max(1, Math.round(height * ratio));
     this.scale = this.canvas.width / this.viewWidth;

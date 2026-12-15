@@ -2,6 +2,7 @@
 import { ENEMIES } from '../config.ts';
 import type { EnemyKind } from '../config.ts';
 import type { Fx } from '../render/fx.ts';
+import type { Quality } from '../render/quality.ts';
 import { damageBoss } from '../sim/boss.ts';
 import { trySpawn } from '../sim/spawner.ts';
 import { embersForLevel, gainEmbers, maxLight } from '../sim/upgrades.ts';
@@ -16,7 +17,10 @@ export class DebugPanel {
   private fps = 60;
   private refresh = 0;
 
-  constructor(world: () => World, fx: Fx) {
+  private readonly quality: Quality;
+
+  constructor(world: () => World, fx: Fx, quality: Quality) {
+    this.quality = quality;
     this.world = world;
     this.fx = fx;
     this.panel.hidden = true;
@@ -60,6 +64,7 @@ export class DebugPanel {
     const w = this.world();
     this.info.textContent = [
       `fps       ${this.fps.toFixed(0)}`,
+      `quality   ${['full', 'medium', 'low'][this.quality.level]}`,
       `time      ${w.time.toFixed(1)}`,
       `light     ${w.player.light.toFixed(1)}`,
       `enemies   ${w.enemies.count}`,

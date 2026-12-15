@@ -15,10 +15,11 @@ export function bossCharge(b: Boss): number {
 }
 
 /** A black sun with a burning ring. Drawn above the darkness, so it can always be seen. */
-export function drawBoss(g: G, b: Boss, x: number, y: number, time: number): void {
+export function drawBoss(g: G, b: Boss, x: number, y: number, time: number, calm: boolean): void {
   const risen = b.state === 'rise' ? Math.max(0.05, 1 - b.timer / BOSS.riseTime) : 1;
   const r = BOSS.radius * risen * risen;
   const charge = bossCharge(b);
+  const flash = b.flash > 0 && !calm;
   const phase = bossPhase(b);
 
   if (b.state === 'chargeWarn') drawPath(g, b, x, y, charge);
@@ -35,7 +36,7 @@ export function drawBoss(g: G, b: Boss, x: number, y: number, time: number): voi
 
   // Flames around the rim: more and longer ones in later phases.
   const flames = 14 + phase * 4;
-  g.fillStyle = b.flash > 0 ? COLORS.core : COLORS.lantern;
+  g.fillStyle = flash ? COLORS.core : COLORS.lantern;
   g.beginPath();
   for (let i = 0; i < flames; i++) {
     const a = (i / flames) * TAU + time * 0.35 * phase;
@@ -48,7 +49,7 @@ export function drawBoss(g: G, b: Boss, x: number, y: number, time: number): voi
   }
   g.fill();
 
-  g.fillStyle = b.flash > 0 ? '#3A2A78' : '#07050F';
+  g.fillStyle = flash ? '#3A2A78' : b.flash > 0 ? '#1B1340' : '#07050F';
   g.strokeStyle = charge > 0 ? COLORS.danger : COLORS.core;
   g.lineWidth = 4;
   g.beginPath();

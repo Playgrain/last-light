@@ -12,8 +12,6 @@ export const VIEW = {
   height: 720, // u
   minWidth: 960, // u
   maxWidth: 1600, // u
-  maxPixelRatio: 2, // device pixels per CSS pixel
-  darknessScale: 0.5, // darkness layer resolution relative to the main canvas
 };
 
 export const COLORS = {
@@ -360,9 +358,8 @@ export const FEEL = {
   hurtShake: 10, // u
   killShake: 2.5, // u
   shotShake: 0.8, // u
-  reducedMotionShake: 0.25, // multiplier when the system asks for reduced motion
+  lowShake: 0.35, // multiplier for the "low" screen shake setting
   recoil: 5, // u the character jerks back per shot
-  maxParticles: 400, // count
   restartGuard: 0.4, // s after death before a press restarts
 };
 
@@ -374,4 +371,54 @@ export const AUDIO = {
   comboReset: 1, // s without embers before the scale starts over
   panRange: 600, // u from the player for a full left or right pan
   muffled: 420, // Hz, low-pass cutoff during Last Light
+};
+
+export const MUSIC = {
+  root: 73.42, // Hz, the low D everything is built on
+  eighth: 0.38, // s per eighth note, about 79 beats per minute
+  ahead: 0.25, // s, how early notes are planned
+  closed: 260, // Hz, low-pass cutoff with no light left
+  open: 7000, // Hz, low-pass cutoff at full light
+  threatRange: 520, // u, enemies closer than this count as danger
+  crowd: 16, // enemies in range for the most danger
+  quiet: 0.35, // share of the volume in menus over a paused run
+};
+
+/** Drawing settings from best to cheapest. The game steps down when frames run slow. */
+export const QUALITY = {
+  levels: [
+    // device pixels per CSS pixel, darkness layer size relative to the canvas, particles at once, soft extra glows
+    { pixelRatio: 2, darkness: 0.5, particles: 400, glow: true },
+    { pixelRatio: 1.5, darkness: 0.4, particles: 220, glow: true },
+    { pixelRatio: 1, darkness: 0.4, particles: 90, glow: false },
+  ],
+  window: 90, // frames per measurement
+  slow: 0.0205, // s, average frame time above this is too slow
+  ignoreAbove: 0.25, // s, longer frames are not counted
+  noGain: 0.92, // share of the first slow frame time; above this, drawing less did not help
+  retries: 2, // times it tries to go back up
+  retryAfter: 45, // s at a lower level before trying
+};
+
+export const STICK = {
+  radius: 64, // u the thumb travels for a full tilt
+  deadZone: 0.18, // share of the travel that does nothing
+  fireFrom: 0.35, // tilt of the right stick that starts shooting
+  aimReach: 260, // u, how far ahead a full tilt looks
+  triggerFrom: 0.5, // how far a gamepad trigger must be pressed
+  repeatFirst: 0.4, // s before a held direction repeats in menus
+  repeatNext: 0.15, // s between repeats
+};
+
+export const AUTO_FIRE = {
+  range: 420, // u
+  beyondLight: 40, // u outside the lantern light where targets still count
+  slack: 10, // u beside a target that still counts as aiming at it
+};
+
+export const HINTS = {
+  walk: 150, // u to walk
+  shots: 3, // count
+  read: 3.5, // s that "Shooting burns your light" stays up
+  minimum: 2, // s the ember hint stays up at least
 };

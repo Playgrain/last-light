@@ -1,4 +1,4 @@
-import { ARENA, BLOOM, BOSS, COLORS, EMBER, ENEMIES, FEEL, LIGHT, LURKER, SNUFFER, TRAIL, VIEW } from '../config.ts';
+import { ARENA, BLOOM, BOSS, COLORS, EMBER, ENEMIES, FEEL, FLARE, LIGHT, LURKER, SNUFFER, TRAIL, VIEW } from '../config.ts';
 import type { EnemyKind } from '../config.ts';
 import { isOnScreen } from '../sim/camera.ts';
 import type { Enemy } from '../sim/enemies.ts';
@@ -8,6 +8,7 @@ import { fireflyCount, maxLight } from '../sim/upgrades.ts';
 import type { World } from '../sim/world.ts';
 import { drawBoss } from './boss.ts';
 import type { Fx } from './fx.ts';
+import type { Quality } from './quality.ts';
 import { Scenery } from './scenery.ts';
 import { coreGlow, dangerGlow, fogSprite, holeSprite, huskGlow, lanternGlow, lurkerGlow, mothGlow, snufferGlow, stamp, warmGlow } from './sprites.ts';
 import type { Stage } from './stage.ts';
@@ -36,8 +37,12 @@ export class Renderer {
   private scenery: Scenery;
   private world: World;
   private alpha = 0;
+  private readonly quality: Quality;
+  /** On the title screen: where the lantern hangs, in units from the middle of the view. */
+  titleLantern: { x: number; y: number } | null = null;
 
-  constructor(stage: Stage, fx: Fx, world: World) {
+  constructor(stage: Stage, fx: Fx, quality: Quality, world: World) {
+    this.quality = quality;
     this.stage = stage;
     this.fx = fx;
     this.g = stage.canvas.getContext('2d', { alpha: false })!;
@@ -62,7 +67,8 @@ export class Renderer {
     const shakeY = Math.cos(fx.time * 83) * fx.shake;
     const left = mix(w.camera.prevX, w.camera.x, alpha) - stage.viewWidth / 2 + shakeX;
     const top = mix(w.camera.prevY, w.camera.y, alpha) - VIEW.height / 2 + shakeY;
-    const radius = this.lanternRadius();
+    const title = this.titleLantern;
+    const radius = title ? this.lanternRadius() * 0.85 : this.lanternRadius();
 
     g.setTransform(stage.scale, 0, 0, stage.scale, -left * stage.scale, -top * stage.scale);
     g.globalCompositeOperation = 'source-over';
@@ -72,21 +78,22 @@ export class Renderer {
     this.drawBloomPlants();
     for (let i = 0; i < w.enemies.count; i++) if (!ENEMIES[w.enemies.at(i).kind].flies) this.drawEnemyBody(w.enemies.at(i));
     this.drawStreak();
-    this.drawPlayer(px, py);
+    if (!title) this.drawPlayer(px, py);
     for (let i = 0; i < w.enemies.count; i++) if (ENEMIES[w.enemies.at(i).kind].flies) this.drawEnemyBody(w.enemies.at(i));
     this.drawParticles(false);
     this.scenery.drawTrees(g);
-    this.drawFog();
+    if (this.quality.current.glow) this.drawFog();
 
-    const lanternX = px + Math.cos(p.aim) * 18;
-    const lanternY = py + Math.sin(p.aim) * 11 + 4;
+    const lanternX = title ? w.camera.x + title.x : px + Math.cos(p.aim) * 18;
+    const lanternY = title ? w.camera.y + title.y : py + Math.sin(p.aim) * 11 + 4;
     this.drawDarkness(left, top, lanternX, lanternY, radius);
 
     g.globalCompositeOperation = 'lighter';
     this.drawGlows(lanternX, lanternY, radius);
     g.globalCompositeOperation = 'source-over';
     g.globalAlpha = 1;
-    if (w.boss) drawBoss(g, w.boss, mix(w.boss.prevX, w.boss.x, alpha), mix(w.boss.prevY, w.boss.y, alpha), fx.time);
+    if (w.boss) drawBoss(g, w.boss, mix(w.boss.prevX, w.boss.x, alpha), mix(w.boss.prevY, w.boss.y, alpha), fx.time, fx.settings.reducedFlashing);
+    if (fx.settings.highContrast) this.drawOutlines();
     for (let i = 0; i < w.enemies.count; i++) this.drawEyes(w.enemies.at(i));
     if (p.lastLight > 0) this.drawEmberTrail(px, py);
     this.drawEmbers();
@@ -114,7 +121,7 @@ export class Renderer {
     const radius = mix(p.prevRadius, p.radius, this.alpha);
     if (fx.dead >= 0) return radius * Math.max(0, 1 - fx.dead * 2.6);
     const low = Math.max(0, 1 - p.light / LIGHT.low);
-    const strength = (0.012 + low * 0.05) * (fx.reducedMotion ? 0.4 : 1);
+    const strength = (0.012 + low * 0.05) * (fx.settings.reducedFlashing ? 0.3 : 1);
     const flicker = Math.sin(t * 9) * 0.5 + Math.sin(t * 23.7) * 0.3 + Math.sin(t * 41.3) * 0.2 * (1 + low);
     // Relighting swells past the final size for a moment.
     return radius * (1 + flicker * strength - fx.sputter * 0.12) + fx.relit * 120;
@@ -122,25 +129,31 @@ export class Renderer {
 
   private drawDarkness(left: number, top: number, lanternX: number, lanternY: number, radius: number): void {
     const { d, dark, g, stage, fx, world: w, alpha } = this;
-    const width = Math.ceil(stage.canvas.width * VIEW.darknessScale);
-    const height = Math.ceil(stage.canvas.height * VIEW.darknessScale);
+    const width = Math.ceil(stage.canvas.width * this.quality.current.darkness);
+    const height = Math.ceil(stage.canvas.height * this.quality.current.darkness);
     if (dark.width !== width || dark.height !== height) {
       dark.width = width;
       dark.height = height;
     }
-    const s = stage.scale * VIEW.darknessScale;
+    const s = stage.scale * this.quality.current.darkness;
     d.setTransform(1, 0, 0, 1, 0, 0);
     d.globalCompositeOperation = 'source-over';
     d.globalAlpha = 1;
     d.clearRect(0, 0, width, height);
     // A flare thins the darkness everywhere. It never becomes a white flash.
-    const lift = fx.flareLight * (fx.reducedMotion ? 0.4 : 0.8);
+    // With reduced flashing it only lights the space it reaches.
+    const calm = fx.settings.reducedFlashing;
+    const lift = calm ? 0 : fx.flareLight * 0.8;
     d.fillStyle = `rgba(11,8,32,${0.96 * (1 - lift)})`;
     d.fillRect(0, 0, width, height);
 
     d.setTransform(s, 0, 0, s, -left * s, -top * s);
     d.globalCompositeOperation = 'destination-out';
     if (radius > 1) stamp(d, holeSprite, lanternX, lanternY, radius);
+    if (calm && fx.flareLight > 0) {
+      d.globalAlpha = fx.flareLight * 0.7;
+      stamp(d, holeSprite, lanternX, lanternY, FLARE.radius * 1.4);
+    }
     d.globalAlpha = 0.7;
     for (let i = 0; i < w.bolts.count; i++) {
       const b = w.bolts.at(i);
@@ -230,7 +243,8 @@ export class Renderer {
     g.save();
     g.translate(x - ax * back, y - ay * back - bob);
     g.rotate((p.vx / 230) * 0.14);
-    if (p.alive && p.invulnerable > 0 && p.dashing <= 0 && Math.sin(fx.time * 40) > 0.2) g.globalAlpha = 0.45;
+    const blink = fx.settings.reducedFlashing || Math.sin(fx.time * 40) > 0.2;
+    if (p.alive && p.invulnerable > 0 && p.dashing <= 0 && blink) g.globalAlpha = 0.45;
     if (!p.alive) g.globalAlpha = 0.6;
 
     // Cloak, then hood, then the dark face opening turned toward the aim point.
@@ -311,13 +325,15 @@ export class Renderer {
 
   private drawEnemyBody(e: Enemy): void {
     const { g, fx, alpha } = this;
+    const { highContrast, reducedFlashing } = fx.settings;
+    const flash = reducedFlashing ? '#8A72E0' : COLORS.core;
     const r = ENEMIES[e.kind].radius;
     const t = fx.time * 7 + e.phase * TAU;
     g.save();
     g.translate(mix(e.prevX, e.x, alpha), mix(e.prevY, e.y, alpha));
-    g.fillStyle = e.flash > 0 ? COLORS.core : COLORS.enemy;
-    g.strokeStyle = e.flash > 0 ? COLORS.core : '#6A55B8';
-    g.lineWidth = 1.5;
+    g.fillStyle = e.flash > 0 ? flash : COLORS.enemy;
+    g.strokeStyle = highContrast ? COLORS.core : e.flash > 0 ? flash : '#6A55B8';
+    g.lineWidth = highContrast ? 3 : 1.5;
     if (e.kind === 'moth') mothPath(g, r, t);
     else if (e.kind === 'lurker') lurkerPath(g, r, t, e);
     else if (e.kind === 'snuffer') snufferPath(g, r, t);
@@ -326,6 +342,11 @@ export class Renderer {
     g.fill();
     g.stroke();
     g.restore();
+  }
+
+  /** High contrast: whole enemies with a bright outline, also in the dark. */
+  private drawOutlines(): void {
+    for (let i = 0; i < this.world.enemies.count; i++) this.drawEnemyBody(this.world.enemies.at(i));
   }
 
   private drawEyes(e: Enemy): void {
@@ -398,8 +419,8 @@ export class Renderer {
       g.globalCompositeOperation = 'source-over';
       g.globalAlpha = 1;
       g.fillStyle = COLORS.night;
-      g.strokeStyle = COLORS.danger;
-      g.lineWidth = 3;
+      g.strokeStyle = fx.settings.highContrast ? COLORS.core : COLORS.danger;
+      g.lineWidth = fx.settings.highContrast ? 4.5 : 3;
       g.beginPath();
       g.arc(x, y, r, 0, TAU);
       g.fill();
@@ -682,7 +703,7 @@ export class Renderer {
     const gradient = g.createRadialGradient(cx, cy, VIEW.height * 0.45, cx, cy, stage.viewWidth * 0.62);
     gradient.addColorStop(0, 'rgba(255,77,109,0)');
     gradient.addColorStop(1, 'rgba(255,77,109,0.55)');
-    g.globalAlpha = fx.hurt;
+    g.globalAlpha = fx.hurt * (fx.settings.reducedFlashing ? 0.4 : 1);
     g.fillStyle = gradient;
     g.fillRect(left, top, stage.viewWidth, VIEW.height);
   }

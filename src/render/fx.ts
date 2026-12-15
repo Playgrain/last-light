@@ -1,7 +1,8 @@
-import { BOSS, COLORS, ENEMIES, FEEL, FLARE, LAST_LIGHT, WILDFIRE } from '../config.ts';
+import { BOSS, COLORS, ENEMIES, FEEL, FLARE, LAST_LIGHT, QUALITY, WILDFIRE } from '../config.ts';
 import { Pool } from '../sim/pool.ts';
 import { Rng } from '../sim/rng.ts';
 import type { GameEvent, World } from '../sim/world.ts';
+import type { Settings } from '../storage.ts';
 
 export interface Particle {
   x: number;
@@ -57,10 +58,12 @@ export class Fx {
   hurt = 0;
   /** Seconds since death, or -1. */
   dead = -1;
-  private readonly calm = matchMedia('(prefers-reduced-motion: reduce)');
+  /** Most particles at once. */
+  maxParticles: number = QUALITY.levels[0]!.particles;
+  readonly settings: Settings;
 
-  get reducedMotion(): boolean {
-    return this.calm.matches;
+  constructor(settings: Settings) {
+    this.settings = settings;
   }
 
   reset(): void {
@@ -242,8 +245,8 @@ export class Fx {
   }
 
   private addShake(amount: number): void {
-    const scaled = amount * (this.reducedMotion ? FEEL.reducedMotionShake : 1);
-    this.shake = Math.min(FEEL.maxShake, this.shake + scaled);
+    const scale = { off: 0, low: FEEL.lowShake, full: 1 }[this.settings.shake];
+    this.shake = Math.min(FEEL.maxShake, this.shake + amount * scale);
   }
 
   private flash(x: number, y: number, radius: number, life: number): void {
@@ -258,7 +261,7 @@ export class Fx {
     x: number, y: number, count: number, speed: number, angle: number, spread: number,
     color: string, size: number, life: number, glow: boolean,
   ): void {
-    for (let i = 0; i < count && this.particles.count < FEEL.maxParticles; i++) {
+    for (let i = 0; i < count && this.particles.count < this.maxParticles; i++) {
       const p = this.particles.add();
       const a = angle + this.rng.range(-spread, spread);
       const v = speed * this.rng.range(0.3, 1);

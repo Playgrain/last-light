@@ -1,16 +1,24 @@
 import { BOSS, DASH, ENEMIES, FLARE, LIGHT, UPGRADES } from '../config.ts';
 import { UPGRADE_IDS, embersForLevel, maxLight } from '../sim/upgrades.ts';
 import type { World } from '../sim/world.ts';
-import type { Best } from '../storage.ts';
+import { SHAKE_LEVELS } from '../storage.ts';
+import type { Best, Settings } from '../storage.ts';
 import { icon } from './icons.ts';
 
-export type ScreenName = 'title' | 'playing' | 'levelUp' | 'paused' | 'over' | 'dawn' | 'victory';
+export type ScreenName = 'title' | 'playing' | 'levelUp' | 'paused' | 'settings' | 'over' | 'dawn' | 'victory';
 
 export interface ScreenActions {
   start: () => void;
   resume: () => void;
   quit: () => void;
   goOn: () => void;
+  pause: () => void;
+  openSettings: () => void;
+  closeSettings: () => void;
+  /** A setting changed. */
+  changed: (name: keyof Settings) => void;
+  /** An on-screen button was touched. */
+  skill: (name: 'dash' | 'flare') => void;
   choose: (index: number) => void;
 }
 
@@ -41,6 +49,16 @@ function deathText(w: World): string {
   return `Taken by ${w.deathCause === 'eclipse' ? BOSS.name : ENEMIES[w.deathCause].name}`;
 }
 
+const switchRow = (name: keyof Settings, label: string, note = '') =>
+  `<button class="setting" role="switch" data-setting="${name}"><span>${label}${note && `<small>${note}</small>`}</span><b></b></button>`;
+
+const sliderRow = (name: keyof Settings, label: string) =>
+  `<label class="setting"><span>${label}</span><input type="range" min="0" max="100" step="5" data-setting="${name}" /><b></b></label>`;
+
+/** Shows the part that fits the last used input. Styled by data-device on the root. */
+const perDevice = (keys: string, touch: string, pad: string) =>
+  `<span class="for-keys">${keys}</span><span class="for-touch">${touch}</span><span class="for-pad">${pad}</span>`;
+
 /** HTML over the canvas: HUD, title, pause and game over. */
 export class Screens {
   private readonly root: HTMLElement;
@@ -51,13 +69,17 @@ export class Screens {
   private readonly track: HTMLElement;
   private readonly fill: HTMLElement;
   private readonly call: HTMLElement;
+  private readonly hint: HTMLElement;
+  private readonly title: HTMLElement;
+  private readonly settings: Settings;
   private readonly skills: Record<'dash' | 'flare', HTMLElement>;
   private shownTime = '';
   private shownScore = -1;
   private shownLevel = -1;
 
-  constructor(root: HTMLElement, actions: ScreenActions) {
+  constructor(root: HTMLElement, settings: Settings, actions: ScreenActions) {
     this.root = root;
+    this.settings = settings;
     root.innerHTML = `
       <div data-screen="playing levelUp paused">
         <div class="hud">
@@ -66,41 +88,63 @@ export class Screens {
         </div>
         <div class="hud-level"><span></span><div class="hud-track"><div class="hud-fill"></div></div></div>
         <div class="hud-score">0</div>
-        <div class="hud-call" hidden>Reach an ember</div>
+        <div class="hud-call" role="status" hidden></div>
+        <div class="hud-hint" role="status" hidden></div>
         <div class="hud-skills">
-          <div class="skill" data-skill="dash"><i></i><span><b>Space</b> Dash</span></div>
-          <div class="skill" data-skill="flare"><i></i><span><b>E</b> Flare</span></div>
+          <button class="skill" data-skill="dash" tabindex="-1"><i></i><span>${perDevice('<b>Space</b> ', '', '<b>A</b> ')}Dash</span></button>
+          <button class="skill" data-skill="flare" tabindex="-1"><i></i><span>${perDevice('<b>E</b> ', '', '<b>X</b> ')}Flare</span></button>
         </div>
+        <button class="hud-pause" data-action="pause" tabindex="-1" aria-label="Pause"><i></i><i></i></button>
       </div>
       <div class="screen title" data-screen="title">
         <h1>Last Light</h1>
         <div>
-          <p><button data-action="start">Play</button></p>
+          <div class="row">
+            <button data-action="start">Play</button>
+            <button class="quiet" data-action="openSettings">Settings</button>
+          </div>
           <p class="best" hidden></p>
-          <p class="soft">WASD or arrows to move. Hold the left mouse button to shoot. Space to dash, E or right click to flare.<br />Everything you do burns your light.</p>
         </div>
         <div class="maker"><img src="./icon.svg" alt="" />A Playgrain game</div>
+      </div>
+      <div class="screen dim" data-screen="settings" role="dialog" aria-label="Settings">
+        <h2>Settings</h2>
+        <div class="settings">
+          ${sliderRow('music', 'Music')}
+          ${switchRow('reducedFlashing', 'Reduced flashing')}
+          ${sliderRow('effects', 'Effects')}
+          ${switchRow('highContrast', 'High-contrast enemies')}
+          <button class="setting" data-setting="shake"><span>Screen shake</span><b></b></button>
+          ${switchRow('autoFire', 'Auto-fire', 'Shoots at enemies in your sights')}
+        </div>
+        <button data-action="closeSettings">Done</button>
       </div>
       <div class="screen dim" data-screen="paused">
         <h2>Paused</h2>
         <div class="row">
           <button data-action="resume">Resume</button>
           <button class="quiet" data-action="start">Restart</button>
+          <button class="quiet" data-action="openSettings">Settings</button>
           <button class="quiet" data-action="quit">Quit to title</button>
         </div>
         <ul class="upgrades"></ul>
+        <p class="soft">${perDevice(
+          'WASD to move, mouse to aim and shoot, Space to dash, E or right click to flare',
+          'Left thumb moves, right thumb aims and shoots',
+          'Left stick moves, right stick shoots, A dashes, X flares',
+        )}</p>
       </div>
       <div class="screen dim" data-screen="levelUp" role="dialog" aria-label="Choose an upgrade">
         <h2>Level <span data-level></span></h2>
         <div class="cards"></div>
-        <p class="soft">Click a card or press 1, 2 or 3</p>
+        <p class="soft">${perDevice('Click a card or press 1, 2 or 3', 'Tap a card', 'Choose with the left stick, then press A')}</p>
       </div>
       <div class="screen" data-screen="over">
         <h2 data-cause></h2>
         <p class="record" hidden></p>
         ${RESULTS}
         <button data-action="start">Relight the lantern</button>
-        <p class="soft">Click, Space or Enter</p>
+        <p class="soft">${perDevice('Click, Space or Enter', 'Tap anywhere', 'Press A')}</p>
       </div>
       <div class="screen" data-screen="victory">
         <div class="panel">
@@ -113,7 +157,10 @@ export class Screens {
             <button class="quiet" data-action="quit">Quit to title</button>
           </div>
         </div>
-      </div>`;
+      </div>
+      <div class="rotate"><i></i><p>Turn your device sideways to play</p></div>`;
+    this.hint = root.querySelector('.hud-hint')!;
+    this.title = root.querySelector('h1')!;
     this.time = root.querySelector('.hud-time')!;
     this.score = root.querySelector('.hud-score')!;
     this.level = root.querySelector('.hud-level span')!;
@@ -126,14 +173,33 @@ export class Screens {
       flare: root.querySelector('[data-skill=flare]')!,
     };
     root.addEventListener('click', (e) => {
-      const button = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
-      const action = button?.dataset.action;
-      if (action === 'start') actions.start();
-      if (action === 'resume') actions.resume();
-      if (action === 'quit') actions.quit();
-      if (action === 'goOn') actions.goOn();
-      if (action === 'choose') actions.choose(Number(button!.dataset.index));
+      const button = (e.target as HTMLElement).closest<HTMLElement>('button');
+      if (!button) return;
+      const action = button.dataset.action;
+      if (action === 'choose') actions.choose(Number(button.dataset.index));
+      else if (action) (actions[action as keyof ScreenActions] as () => void)();
+      const setting = button.dataset.setting as keyof Settings | undefined;
+      if (!setting) return;
+      if (setting === 'shake') {
+        settings.shake = SHAKE_LEVELS[(SHAKE_LEVELS.indexOf(settings.shake) + 1) % SHAKE_LEVELS.length]!;
+      } else if (setting !== 'music' && setting !== 'effects') settings[setting] = !settings[setting];
+      this.showSettings();
+      actions.changed(setting);
     });
+    root.addEventListener('input', (e) => {
+      const slider = e.target as HTMLInputElement;
+      const name = slider.dataset.setting as 'music' | 'effects';
+      settings[name] = slider.valueAsNumber / 100;
+      this.showSettings();
+      actions.changed(name);
+    });
+    for (const name of ['dash', 'flare'] as const) {
+      // On touch, not on release: a click comes too late for a dash.
+      this.skills[name].addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        actions.skill(name);
+      });
+    }
   }
 
   show(name: ScreenName): void {
@@ -173,12 +239,74 @@ export class Screens {
     this.show('levelUp');
   }
 
-  /** Moves keyboard focus along the cards. */
-  moveCardFocus(step: number): void {
-    const cards = [...this.root.querySelectorAll<HTMLElement>('.card')];
-    const at = cards.indexOf(document.activeElement as HTMLElement);
-    const next = at < 0 ? (step > 0 ? 0 : cards.length - 1) : (at + step + cards.length) % cards.length;
-    cards[next]?.focus();
+  /** Moves focus to the nearest control in a direction, for arrow keys and gamepads. */
+  moveFocus(x: number, y: number): void {
+    const controls = [...this.root.querySelectorAll<HTMLElement>('.screen:not([hidden]) :is(button, input)')];
+    const active = document.activeElement as HTMLElement | null;
+    if (!active || !controls.includes(active)) {
+      (x < 0 || y < 0 ? controls.at(-1) : controls[0])?.focus();
+      return;
+    }
+    if (active instanceof HTMLInputElement && x !== 0) {
+      if (x > 0) active.stepUp();
+      else active.stepDown();
+      active.dispatchEvent(new Event('input', { bubbles: true }));
+      return;
+    }
+    const middle = (el: HTMLElement) => {
+      // A slider is measured by its whole row, so it lines up with the buttons.
+      const b = (el.closest('.setting') ?? el).getBoundingClientRect();
+      return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+    };
+    const from = middle(active);
+    let best = Infinity;
+    let next: HTMLElement | null = null;
+    for (const el of controls) {
+      const to = middle(el);
+      const along = (to.x - from.x) * x + (to.y - from.y) * y;
+      const beside = Math.abs((to.x - from.x) * y) + Math.abs((to.y - from.y) * x);
+      // Moving sideways stays in the row.
+      if (along < 4 || (x !== 0 && beside > along)) continue;
+      if (along + beside * 2 >= best) continue;
+      best = along + beside * 2;
+      next = el;
+    }
+    next?.focus();
+  }
+
+  /** Presses the focused control, for gamepads. */
+  confirm(): void {
+    const active = document.activeElement;
+    if (active instanceof HTMLButtonElement && active.closest('.screen:not([hidden])')) active.click();
+  }
+
+  showSettings(): void {
+    for (const el of this.root.querySelectorAll<HTMLElement>('[data-setting]')) {
+      const name = el.dataset.setting as keyof Settings;
+      const value = this.settings[name];
+      const label = el.closest('.setting')!.querySelector('b')!;
+      if (typeof value === 'number') {
+        (el as HTMLInputElement).value = String(Math.round(value * 100));
+        label.textContent = value === 0 ? 'Off' : `${Math.round(value * 100)}%`;
+      } else if (typeof value === 'boolean') {
+        el.setAttribute('aria-checked', String(value));
+        label.textContent = value ? 'On' : 'Off';
+      } else label.textContent = value[0]!.toUpperCase() + value.slice(1);
+    }
+  }
+
+  showHint(text: string): void {
+    if (this.hint.textContent !== text) this.hint.textContent = text;
+    // One message at a time: calls such as "Reach an ember" matter more.
+    this.hint.hidden = text === '' || !this.call.hidden;
+  }
+
+  /** Lights the game name from a point given in CSS pixels. */
+  lightTitle(x: number, y: number, radius: number): void {
+    const box = this.title.getBoundingClientRect();
+    this.title.style.setProperty('--x', `${x - box.left}px`);
+    this.title.style.setProperty('--y', `${y - box.top}px`);
+    this.title.style.setProperty('--r', `${radius}px`);
   }
 
   showResults(w: World, records: { newTime: boolean; newScore: boolean }): void {

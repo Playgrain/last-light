@@ -1,6 +1,8 @@
 import { AUDIO } from '../config.ts';
 import { Rng } from '../sim/rng.ts';
 import type { GameEvent, World } from '../sim/world.ts';
+import { Music } from './music.ts';
+import type { Mood } from './music.ts';
 
 interface Tone {
   type: OscillatorType;
@@ -24,6 +26,11 @@ export class Audio {
   private filter!: BiquadFilterNode;
   /** Skips the filter: the heartbeat must stay clear. */
   private direct!: AudioNode;
+  private effects!: GainNode;
+  private musicVolume!: GainNode;
+  private music!: Music;
+  private volumes = { music: 0.7, effects: 0.8 };
+  private askedAt = -Infinity; // ms
   private nextBeat = 0;
   private muffled = false;
   private noiseBuffer!: AudioBuffer;
@@ -34,8 +41,9 @@ export class Audio {
   private lastEmber = -Infinity;
 
   unlock(): void {
+    this.askedAt = performance.now();
     if (this.ctx) {
-      if (this.ctx.state !== 'running') void this.ctx.resume();
+      if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
       return;
     }
     try {
@@ -44,26 +52,61 @@ export class Audio {
       volume.gain.value = AUDIO.volume;
       const limiter = ctx.createDynamicsCompressor();
       volume.connect(limiter).connect(ctx.destination);
+      this.effects = ctx.createGain();
+      this.effects.connect(volume);
+      this.musicVolume = ctx.createGain();
+      this.musicVolume.connect(volume);
       const buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
       const data = buffer.getChannelData(0);
       for (let i = 0; i < data.length; i++) data[i] = this.rng.range(-1, 1);
       this.filter = ctx.createBiquadFilter();
       this.filter.type = 'lowpass';
       this.filter.frequency.value = 20000;
-      this.filter.connect(volume);
+      this.filter.connect(this.effects);
       this.out = this.filter;
-      this.direct = volume;
+      this.direct = this.effects;
       this.noiseBuffer = buffer;
+      this.music = new Music(ctx, this.musicVolume, buffer);
       this.ctx = ctx;
+      this.setVolumes(this.volumes.music, this.volumes.effects);
     } catch {
       // No audio device or support: the game simply stays silent.
     }
   }
 
+  /** Both 0 to 1. Squared, so the slider feels even. */
+  setVolumes(music: number, effects: number): void {
+    this.volumes = { music, effects };
+    if (!this.ctx) return;
+    this.musicVolume.gain.setTargetAtTime(music * music, this.ctx.currentTime, 0.03);
+    this.effects.gain.setTargetAtTime(effects * effects * 1.5, this.ctx.currentTime, 0.03);
+  }
+
+  /** Silences everything while the tab is hidden. */
+  sleep(hidden: boolean): void {
+    if (!this.ctx) return;
+    void (hidden ? this.ctx.suspend() : this.ctx.resume()).catch(() => {});
+  }
+
+  /** Runs every frame, on every screen. */
+  playMusic(mood: Mood): void {
+    if (this.ctx?.state === 'running') this.music.update(mood);
+  }
+
+  /** A sample for the settings screen. */
+  sample(): void {
+    if (this.ready) this.tone({ type: 'sine', from: 523, to: 523, time: 0.22, gain: 0.26 }, 0, false);
+  }
+
+  /** False while the browser still blocks sound, so notes do not pile up and then play all at once. */
+  private get ready(): boolean {
+    return this.ctx !== null && (this.ctx.state === 'running' || performance.now() - this.askedAt < 300);
+  }
+
   /** listenerX is the player's position, for panning. */
   handle(e: GameEvent, listenerX: number): void {
     const ctx = this.ctx;
-    if (!ctx || ctx.state === 'closed' || !this.allowed(e.type, ctx.currentTime)) return;
+    if (!ctx || !this.ready || !this.allowed(e.type, ctx.currentTime)) return;
     const pan = Math.max(-1, Math.min(1, (e.x - listenerX) / AUDIO.panRange));
     switch (e.type) {
       case 'shot':
@@ -177,6 +220,11 @@ export class Audio {
       case 'death':
         this.tone({ type: 'sine', from: 300, to: 40, time: 1.1, gain: 0.5 }, 0);
         this.noise(420, 0.9, 0.3, 0);
+        // Defeat: a short phrase that falls back to the root.
+        [15, 12, 7, 0].forEach((n, i) => {
+          const f = 146.8 * 2 ** (n / 12);
+          this.tone({ type: 'triangle', from: f, to: f, time: 0.5 + i * 0.22, gain: 0.2, delay: 0.25 + i * 0.24 }, 0, false);
+        });
         break;
     }
   }
@@ -201,7 +249,7 @@ export class Audio {
 
   /** Plays while the dawn spreads. */
   dawn(): void {
-    if (!this.ctx) return;
+    if (!this.ready) return;
     [0, 7, 12, 16, 19, 24].forEach((n, i) => {
       const f = 196 * 2 ** (n / 12);
       this.tone({ type: 'sine', from: f, to: f, time: 2.6 - i * 0.2, gain: 0.2, delay: i * 0.22 }, 0, false);
@@ -211,7 +259,7 @@ export class Audio {
 
   /** An upgrade was picked. */
   chosen(): void {
-    if (!this.ctx) return;
+    if (!this.ready) return;
     [12, 19].forEach((n, i) => {
       const f = 440 * 2 ** (n / 12);
       this.tone({ type: 'sine', from: f, to: f, time: 0.25, gain: 0.22, delay: i * 0.08 }, 0, false);
@@ -219,7 +267,7 @@ export class Audio {
   }
 
   relight(): void {
-    if (!this.ctx) return;
+    if (!this.ready) return;
     [0, 7, 12].forEach((n, i) => {
       const f = 294 * 2 ** (n / 12);
       this.tone({ type: 'sine', from: f, to: f, time: 0.35, gain: 0.16, delay: i * 0.06 }, 0, false, this.direct);
