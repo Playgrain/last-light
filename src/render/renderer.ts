@@ -1,0 +1,383 @@
+import { ARENA, COLORS, EMBER, ENEMIES, FEEL, LIGHT, VIEW } from '../config.ts';
+import type { Enemy } from '../sim/enemies.ts';
+import type { World } from '../sim/world.ts';
+import type { Fx } from './fx.ts';
+import { Scenery } from './scenery.ts';
+import { coreGlow, dangerGlow, fogSprite, holeSprite, lanternGlow, stamp, warmGlow } from './sprites.ts';
+import type { Stage } from './stage.ts';
+
+type G = CanvasRenderingContext2D;
+const TAU = Math.PI * 2;
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+
+/**
+ * Draw order: scene, darkness layer with holes cut for lights, warm glows,
+ * then everything that must be seen in the dark (eyes, embers, bolts).
+ */
+export class Renderer {
+  private readonly g: G;
+  private readonly dark = document.createElement('canvas');
+  private readonly d: G;
+  private readonly stage: Stage;
+  private readonly fx: Fx;
+  private scenery: Scenery;
+  private world: World;
+  private alpha = 0;
+
+  constructor(stage: Stage, fx: Fx, world: World) {
+    this.stage = stage;
+    this.fx = fx;
+    this.g = stage.canvas.getContext('2d', { alpha: false })!;
+    this.d = this.dark.getContext('2d')!;
+    this.world = world;
+    this.scenery = new Scenery(1, world.obstacles);
+  }
+
+  setWorld(world: World, seed: number): void {
+    this.world = world;
+    this.scenery = new Scenery(seed, world.obstacles);
+  }
+
+  /** alpha blends from the previous (0) to the current (1) simulation step. */
+  draw(alpha: number): void {
+    this.alpha = alpha;
+    const { g, stage, world: w, fx } = this;
+    const p = w.player;
+    const px = mix(p.prevX, p.x, alpha);
+    const py = mix(p.prevY, p.y, alpha);
+    const shakeX = Math.sin(fx.time * 71) * fx.shake;
+    const shakeY = Math.cos(fx.time * 83) * fx.shake;
+    const left = mix(w.camera.prevX, w.camera.x, alpha) - stage.viewWidth / 2 + shakeX;
+    const top = mix(w.camera.prevY, w.camera.y, alpha) - VIEW.height / 2 + shakeY;
+    const radius = this.lanternRadius();
+
+    g.setTransform(stage.scale, 0, 0, stage.scale, -left * stage.scale, -top * stage.scale);
+    g.globalCompositeOperation = 'source-over';
+    g.globalAlpha = 1;
+    this.scenery.drawGround(g);
+    this.scenery.drawObstacles(g);
+    for (let i = 0; i < w.enemies.count; i++) this.drawEnemyBody(w.enemies.at(i));
+    this.drawPlayer(px, py);
+    this.drawParticles(false);
+    this.scenery.drawTrees(g);
+    this.drawFog();
+
+    const lanternX = px + Math.cos(p.aim) * 18;
+    const lanternY = py + Math.sin(p.aim) * 11 + 4;
+    this.drawDarkness(left, top, lanternX, lanternY, radius);
+
+    g.globalCompositeOperation = 'lighter';
+    this.drawGlows(lanternX, lanternY, radius);
+    g.globalCompositeOperation = 'source-over';
+    g.globalAlpha = 1;
+    for (let i = 0; i < w.enemies.count; i++) this.drawEyes(w.enemies.at(i));
+    this.drawEmbers();
+    this.drawBolts();
+    this.drawParticles(true);
+    if (p.alive) this.drawLantern(lanternX, lanternY);
+    if (fx.hurt > 0) this.drawHurtEdge(left, top);
+    g.globalAlpha = 1;
+  }
+
+  /** The simulated radius plus flicker, sputter and the fade after death. */
+  private lanternRadius(): number {
+    const { fx, world: w } = this;
+    const t = fx.time;
+    const p = w.player;
+    const radius = mix(p.prevRadius, p.radius, this.alpha);
+    if (fx.dead >= 0) return radius * Math.max(0, 1 - fx.dead * 2.6);
+    const low = Math.max(0, 1 - p.light / LIGHT.low);
+    const strength = (0.012 + low * 0.05) * (fx.reducedMotion ? 0.4 : 1);
+    const flicker = Math.sin(t * 9) * 0.5 + Math.sin(t * 23.7) * 0.3 + Math.sin(t * 41.3) * 0.2 * (1 + low);
+    return radius * (1 + flicker * strength - fx.sputter * 0.12);
+  }
+
+  private drawDarkness(left: number, top: number, lanternX: number, lanternY: number, radius: number): void {
+    const { d, dark, g, stage, fx, world: w, alpha } = this;
+    const width = Math.ceil(stage.canvas.width * VIEW.darknessScale);
+    const height = Math.ceil(stage.canvas.height * VIEW.darknessScale);
+    if (dark.width !== width || dark.height !== height) {
+      dark.width = width;
+      dark.height = height;
+    }
+    const s = stage.scale * VIEW.darknessScale;
+    d.setTransform(1, 0, 0, 1, 0, 0);
+    d.globalCompositeOperation = 'source-over';
+    d.globalAlpha = 1;
+    d.clearRect(0, 0, width, height);
+    d.fillStyle = 'rgba(11,8,32,0.96)';
+    d.fillRect(0, 0, width, height);
+
+    d.setTransform(s, 0, 0, s, -left * s, -top * s);
+    d.globalCompositeOperation = 'destination-out';
+    if (radius > 1) stamp(d, holeSprite, lanternX, lanternY, radius);
+    d.globalAlpha = 0.7;
+    for (let i = 0; i < w.bolts.count; i++) {
+      const b = w.bolts.at(i);
+      stamp(d, holeSprite, mix(b.prevX, b.x, alpha), mix(b.prevY, b.y, alpha), 75);
+    }
+    d.globalAlpha = 0.5;
+    for (let i = 0; i < w.embers.count; i++) {
+      const m = w.embers.at(i);
+      stamp(d, holeSprite, mix(m.prevX, m.x, alpha), mix(m.prevY, m.y, alpha), 42);
+    }
+    for (let i = 0; i < fx.flashes.count; i++) {
+      const f = fx.flashes.at(i);
+      d.globalAlpha = 0.8 * (f.life / f.maxLife);
+      stamp(d, holeSprite, f.x, f.y, f.radius);
+    }
+
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.drawImage(dark, 0, 0, stage.canvas.width, stage.canvas.height);
+    g.setTransform(stage.scale, 0, 0, stage.scale, -left * stage.scale, -top * stage.scale);
+  }
+
+  private drawGlows(lanternX: number, lanternY: number, radius: number): void {
+    const { g, fx, world: w, alpha } = this;
+    const warmth = 0.2 + 0.2 * Math.min(1, w.player.light / LIGHT.low);
+    if (radius > 1) {
+      g.globalAlpha = warmth;
+      stamp(g, lanternGlow, lanternX, lanternY, radius);
+    }
+    for (let i = 0; i < w.bolts.count; i++) {
+      const b = w.bolts.at(i);
+      g.globalAlpha = 0.5;
+      stamp(g, warmGlow, mix(b.prevX, b.x, alpha), mix(b.prevY, b.y, alpha), 46);
+    }
+    for (let i = 0; i < fx.flashes.count; i++) {
+      const f = fx.flashes.at(i);
+      g.globalAlpha = 0.6 * (f.life / f.maxLife);
+      stamp(g, warmGlow, f.x, f.y, f.radius);
+    }
+  }
+
+  private drawFog(): void {
+    const g = this.g;
+    const t = this.fx.time;
+    g.globalAlpha = 0.4;
+    const drift = (i: number) => Math.sin(t * 0.18 + i * 1.7) * 40;
+    for (let i = 0; i < 9; i++) {
+      const x = (i / 8) * ARENA.width + drift(i);
+      stamp(g, fogSprite, x, -60, 210);
+      stamp(g, fogSprite, x, ARENA.height + 60, 210);
+    }
+    for (let i = 0; i < 6; i++) {
+      const y = (i / 5) * ARENA.height + drift(i + 9);
+      stamp(g, fogSprite, -60, y, 210);
+      stamp(g, fogSprite, ARENA.width + 60, y, 210);
+    }
+    g.globalAlpha = 1;
+  }
+
+  private drawPlayer(x: number, y: number): void {
+    const { g, fx, world: w } = this;
+    const p = w.player;
+    const speed = Math.hypot(p.vx, p.vy);
+    const bob = speed > 20 ? Math.abs(Math.sin(fx.time * 13)) * 3 : Math.sin(fx.time * 2.5) * 0.8;
+    const ax = Math.cos(p.aim);
+    const ay = Math.sin(p.aim);
+    const back = fx.recoil * FEEL.recoil;
+
+    g.fillStyle = 'rgba(11,8,32,0.45)';
+    g.beginPath();
+    g.ellipse(x, y + 17, 15, 6, 0, 0, TAU);
+    g.fill();
+
+    g.save();
+    g.translate(x - ax * back, y - ay * back - bob);
+    g.rotate((p.vx / 230) * 0.14);
+    if (p.alive && p.invulnerable > 0 && Math.sin(fx.time * 40) > 0.2) g.globalAlpha = 0.45;
+    if (!p.alive) g.globalAlpha = 0.6;
+
+    // Cloak, then hood, then the dark face opening turned toward the aim point.
+    g.strokeStyle = '#FFF3DC';
+    g.lineWidth = 2.5;
+    g.fillStyle = '#6A4CC0';
+    g.beginPath();
+    g.moveTo(0, -20);
+    g.bezierCurveTo(13, -18, 13, 2, 17, 17);
+    g.quadraticCurveTo(0, 23, -17, 17);
+    g.bezierCurveTo(-13, 2, -13, -18, 0, -20);
+    g.closePath();
+    g.fill();
+    g.stroke();
+    if (ay > -0.6) {
+      g.fillStyle = COLORS.night;
+      g.beginPath();
+      g.ellipse(ax * 4, -7 + ay * 2, 7, 7.5, 0, 0, TAU);
+      g.fill();
+      g.fillStyle = COLORS.core;
+      g.beginPath();
+      g.arc(ax * 6.5 - 2.6, -7 + ay * 3, 1.5, 0, TAU);
+      g.arc(ax * 6.5 + 2.6, -7 + ay * 3, 1.5, 0, TAU);
+      g.fill();
+    }
+    g.restore();
+  }
+
+  private drawLantern(x: number, y: number): void {
+    const { g, fx, world: w } = this;
+    const light = w.player.light / LIGHT.max;
+    const back = fx.recoil * FEEL.recoil;
+    g.save();
+    g.translate(x - Math.cos(w.player.aim) * back, y - Math.sin(w.player.aim) * back);
+    g.globalCompositeOperation = 'lighter';
+    g.globalAlpha = (0.4 + light * 0.3) * (1 - fx.sputter * 0.7);
+    stamp(g, warmGlow, 0, 0, 18 + light * 14 + fx.recoil * 10);
+    g.globalAlpha *= 0.6;
+    stamp(g, coreGlow, 0, 0, 12 + fx.recoil * 6);
+    g.globalCompositeOperation = 'source-over';
+    g.globalAlpha = 1;
+    g.fillStyle = COLORS.lantern;
+    g.strokeStyle = '#5A3A10';
+    g.lineWidth = 2;
+    g.beginPath();
+    g.roundRect(-5, -5, 10, 12, 3);
+    g.fill();
+    g.stroke();
+    g.beginPath();
+    g.arc(0, -6, 4, Math.PI, 0);
+    g.stroke();
+    g.fillStyle = COLORS.core;
+    g.beginPath();
+    g.arc(0, 1.5, 1.6 + light * 1.8, 0, TAU);
+    g.fill();
+    g.restore();
+  }
+
+  private drawEnemyBody(e: Enemy): void {
+    const { g, fx, alpha } = this;
+    const x = mix(e.prevX, e.x, alpha);
+    const y = mix(e.prevY, e.y, alpha);
+    const r = ENEMIES[e.kind].radius;
+    const t = fx.time * 7 + e.phase * TAU;
+    const squash = Math.sin(t) * 0.07;
+
+    g.save();
+    g.translate(x, y);
+    g.scale(1 - squash, 1 + squash);
+    g.fillStyle = e.flash > 0 ? COLORS.core : COLORS.enemy;
+    g.strokeStyle = e.flash > 0 ? COLORS.core : '#6A55B8';
+    g.lineWidth = 1.5;
+    // A tall ghost with two ear-like horns and a ragged hem.
+    g.beginPath();
+    g.moveTo(-r, r);
+    g.lineTo(-r * 0.98, -r * 0.4);
+    g.lineTo(-r * 0.85, -r * 1.55);
+    g.quadraticCurveTo(-r * 0.4, -r * 1.05, 0, -r * 1.05);
+    g.quadraticCurveTo(r * 0.4, -r * 1.05, r * 0.85, -r * 1.55);
+    g.lineTo(r * 0.98, -r * 0.4);
+    g.lineTo(r, r);
+    for (let i = 1; i <= 4; i++) {
+      const hx = r - (i * r) / 2;
+      g.quadraticCurveTo(hx + r / 4, r * 1.45 + Math.sin(t * 1.3 + i) * 3, hx, r * 0.95);
+    }
+    g.closePath();
+    g.fill();
+    g.stroke();
+    g.restore();
+  }
+
+  private drawEyes(e: Enemy): void {
+    const { g, fx, alpha, world: w } = this;
+    const r = ENEMIES[e.kind].radius;
+    const x = mix(e.prevX, e.x, alpha) + e.dirX * r * 0.28;
+    const y = mix(e.prevY, e.y, alpha) - r * 0.3 + e.dirY * r * 0.18;
+    const blinking = (fx.time * 0.31 + e.phase * 7) % 1 < 0.035;
+    const gap = r * 0.36;
+    // Eyes burn brighter as the enemy gets close, so near threats stand out.
+    const near = Math.max(0, 1 - Math.hypot(e.x - w.player.x, e.y - w.player.y) / 260);
+
+    g.globalCompositeOperation = 'lighter';
+    g.globalAlpha = 0.4 + near * 0.35;
+    stamp(g, dangerGlow, x, y, r * (1.1 + near * 0.5));
+    g.globalCompositeOperation = 'source-over';
+    g.globalAlpha = 1;
+    g.fillStyle = e.flash > 0 ? COLORS.night : COLORS.danger;
+    for (const side of [-1, 1]) {
+      g.beginPath();
+      g.ellipse(x + side * gap, y, r * 0.2, blinking ? 0.8 : r * 0.28, side * -0.35, 0, TAU);
+      g.fill();
+    }
+  }
+
+  private drawEmbers(): void {
+    const { g, fx, world: w, alpha } = this;
+    for (let i = 0; i < w.embers.count; i++) {
+      const m = w.embers.at(i);
+      const ending = m.flying < 0 && m.life < EMBER.blink;
+      const visible = ending ? (Math.sin(m.life * 14) > -0.2 ? 1 : 0.2) : 1;
+      const x = mix(m.prevX, m.x, alpha);
+      const y = mix(m.prevY, m.y, alpha) + Math.sin(fx.time * 4 + i) * 1.5;
+      g.globalCompositeOperation = 'lighter';
+      g.globalAlpha = 0.75 * visible;
+      stamp(g, warmGlow, x, y, 26 + Math.sin(fx.time * 5 + i) * 3);
+      g.globalCompositeOperation = 'source-over';
+      g.globalAlpha = visible;
+      // Flame shape: pointed on top, so it never reads as an enemy eye.
+      g.fillStyle = COLORS.lantern;
+      g.beginPath();
+      g.moveTo(x, y - 9);
+      g.quadraticCurveTo(x + 7, y + 1, x, y + 6);
+      g.quadraticCurveTo(x - 7, y + 1, x, y - 9);
+      g.fill();
+      g.fillStyle = COLORS.core;
+      g.beginPath();
+      g.arc(x, y + 1.5, 2.2, 0, TAU);
+      g.fill();
+    }
+    g.globalAlpha = 1;
+  }
+
+  private drawBolts(): void {
+    const { g, world: w, alpha } = this;
+    g.lineCap = 'round';
+    for (let i = 0; i < w.bolts.count; i++) {
+      const b = w.bolts.at(i);
+      const x = mix(b.prevX, b.x, alpha);
+      const y = mix(b.prevY, b.y, alpha);
+      const cx = Math.cos(b.angle);
+      const cy = Math.sin(b.angle);
+      g.strokeStyle = COLORS.lantern;
+      g.lineWidth = 7;
+      g.beginPath();
+      g.moveTo(x - cx * 20, y - cy * 20);
+      g.lineTo(x, y);
+      g.stroke();
+      g.strokeStyle = COLORS.core;
+      g.lineWidth = 3.5;
+      g.beginPath();
+      g.moveTo(x - cx * 9, y - cy * 9);
+      g.lineTo(x, y);
+      g.stroke();
+    }
+  }
+
+  private drawParticles(glow: boolean): void {
+    const { g, fx } = this;
+    for (let i = 0; i < fx.particles.count; i++) {
+      const p = fx.particles.at(i);
+      if (p.glow !== glow) continue;
+      const k = p.life / p.maxLife;
+      g.globalAlpha = Math.min(1, k * 1.5);
+      g.fillStyle = p.color;
+      g.beginPath();
+      g.arc(p.x, p.y, p.size * (0.3 + 0.7 * k), 0, TAU);
+      g.fill();
+    }
+    g.globalAlpha = 1;
+  }
+
+  /** A red rim instead of a full-screen flash. */
+  private drawHurtEdge(left: number, top: number): void {
+    const { g, fx, stage } = this;
+    const cx = left + stage.viewWidth / 2;
+    const cy = top + VIEW.height / 2;
+    const gradient = g.createRadialGradient(cx, cy, VIEW.height * 0.45, cx, cy, stage.viewWidth * 0.62);
+    gradient.addColorStop(0, 'rgba(255,77,109,0)');
+    gradient.addColorStop(1, 'rgba(255,77,109,0.55)');
+    g.globalAlpha = fx.hurt;
+    g.fillStyle = gradient;
+    g.fillRect(left, top, stage.viewWidth, VIEW.height);
+  }
+}
