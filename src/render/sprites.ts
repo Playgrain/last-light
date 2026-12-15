@@ -47,6 +47,8 @@ export const lanternGlow = radial(512, [
 export const coreGlow = glow('255,243,220');
 export const dangerGlow = glow('255,77,109');
 export const mothGlow = glow('255,122,217');
+export const snufferGlow = glow('255,176,200');
+export const huskGlow = glow('214,92,255');
 export const lurkerGlow = glow('255,59,48');
 export const fogSprite = glow('58,44,118');
 

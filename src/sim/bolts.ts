@@ -1,6 +1,8 @@
-import { ARENA, ENEMIES, SHOT, SIM } from '../config.ts';
+import { ARENA, ENEMIES, SHOT, SIM, SNUFFER } from '../config.ts';
 import { hitsObstacle } from './arena.ts';
 import { MAX_ENEMY_RADIUS, damageEnemy } from './enemies.ts';
+import { popOrbs } from './hazards.ts';
+import { boltDamage, pierceCount } from './upgrades.ts';
 import type { World } from './world.ts';
 
 export interface Bolt {
@@ -10,17 +12,41 @@ export interface Bolt {
   prevY: number;
   angle: number;
   life: number;
+  damage: number;
+  /** Enemies it can still pass through. */
+  pierce: number;
+  /** Ids of enemies already hit. */
+  hits: number[];
 }
 
-export const createBolt = (): Bolt => ({ x: 0, y: 0, prevX: 0, prevY: 0, angle: 0, life: 0 });
+export const createBolt = (): Bolt => ({
+  x: 0, y: 0, prevX: 0, prevY: 0, angle: 0, life: 0, damage: 0, pierce: 0, hits: [],
+});
 
-export function fireBolt(w: World, angle: number): void {
+/** Starts a bolt just in front of the given point. */
+export function fireBolt(w: World, x: number, y: number, angle: number): void {
   const b = w.bolts.add();
-  b.x = b.prevX = w.player.x + Math.cos(angle) * SHOT.muzzle;
-  b.y = b.prevY = w.player.y + Math.sin(angle) * SHOT.muzzle;
+  b.x = b.prevX = x + Math.cos(angle) * SHOT.muzzle;
+  b.y = b.prevY = y + Math.sin(angle) * SHOT.muzzle;
   b.angle = angle;
   b.life = SHOT.life;
-  w.events.push({ type: 'shot', x: b.x, y: b.y, angle });
+  b.damage = boltDamage(w);
+  b.pierce = pierceCount(w);
+  b.hits.length = 0;
+}
+
+/** Returns true if the bolt is used up. */
+function hitEnemies(w: World, b: Bolt): boolean {
+  const n = w.grid.query(b.x, b.y, MAX_ENEMY_RADIUS + SHOT.radius);
+  for (let j = 0; j < n; j++) {
+    const e = w.enemies.at(w.grid.found[j]!);
+    const reach = ENEMIES[e.kind].radius + SHOT.radius;
+    if (e.hp <= 0 || (e.x - b.x) ** 2 + (e.y - b.y) ** 2 > reach * reach || b.hits.includes(e.id)) continue;
+    damageEnemy(w, e, b.damage, b.angle, SHOT.knockback);
+    b.hits.push(e.id);
+    if (b.pierce-- <= 0) return true;
+  }
+  return false;
 }
 
 export function stepBolts(w: World): void {
@@ -40,14 +66,7 @@ export function stepBolts(w: World): void {
       w.bolts.removeAt(i);
       continue;
     }
-    const n = w.grid.query(b.x, b.y, MAX_ENEMY_RADIUS + SHOT.radius);
-    for (let j = 0; j < n; j++) {
-      const e = w.enemies.at(w.grid.found[j]!);
-      const reach = ENEMIES[e.kind].radius + SHOT.radius;
-      if (e.hp <= 0 || (e.x - b.x) ** 2 + (e.y - b.y) ** 2 > reach * reach) continue;
-      damageEnemy(w, e, SHOT.damage, b.angle, SHOT.knockback);
-      w.bolts.removeAt(i);
-      break;
-    }
+    const orbReach = SHOT.radius + SNUFFER.orbRadius + SNUFFER.orbLeniency;
+    if (popOrbs(w, b.x, b.y, orbReach) > 0 || hitEnemies(w, b)) w.bolts.removeAt(i);
   }
 }

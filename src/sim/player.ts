@@ -1,8 +1,10 @@
-import { DASH, FLARE, LAST_LIGHT, LIGHT, PLAYER, SHOT, SIM } from '../config.ts';
+import { DASH, FLARE, LAST_LIGHT, LIGHT, PLAYER, SHOT, SIM, TRAIL } from '../config.ts';
 import { keepInArena, pushOutOfObstacles } from './arena.ts';
 import { fireBolt } from './bolts.ts';
 import { damageEnemy, pushEnemiesAway } from './enemies.ts';
 import { ensureEmberInReach } from './pickups.ts';
+import { addFire, popOrbs } from './hazards.ts';
+import { boltCount, drainRate, fireRate, maxLight, moveSpeed, shotCost, trailDamage } from './upgrades.ts';
 import type { DeathCause, World } from './world.ts';
 
 export interface Player {
@@ -31,6 +33,8 @@ export interface Player {
   dashAngle: number;
   dashCooldown: number;
   flareCooldown: number;
+  /** Seconds until the dash leaves the next fire (Burning Trail). */
+  trailTimer: number;
   /** Seconds a recent press still counts. */
   dashBuffer: number;
   flareBuffer: number;
@@ -45,7 +49,7 @@ export function createPlayer(x: number, y: number): Player {
     light: LIGHT.start, radius, prevRadius: radius,
     fireCooldown: 0, invulnerable: 0, alive: true,
     lastLight: 0, lastLightTotal: 0, lastLightUses: 0,
-    dashing: 0, dashAngle: 0, dashCooldown: 0, flareCooldown: 0, dashBuffer: 0, flareBuffer: 0,
+    dashing: 0, dashAngle: 0, dashCooldown: 0, flareCooldown: 0, dashBuffer: 0, flareBuffer: 0, trailTimer: 0,
   };
 }
 
@@ -66,10 +70,11 @@ export function gainLight(w: World, amount: number): void {
     p.lastLight = 0;
     p.light = LAST_LIGHT.relight;
     pushEnemiesAway(w, LAST_LIGHT.burstRadius, LAST_LIGHT.burstPush);
+    popOrbs(w, p.x, p.y, LAST_LIGHT.burstRadius);
     w.events.push({ type: 'relight', x: p.x, y: p.y });
     return;
   }
-  p.light = Math.min(LIGHT.max, p.light + amount);
+  p.light = Math.min(maxLight(w), p.light + amount);
 }
 
 /** Takes light away. Reaching 0 starts the Last Light state, and losing more during it is death. */
@@ -99,7 +104,7 @@ function die(w: World, cause: DeathCause): void {
   const p = w.player;
   p.alive = false;
   p.light = p.lastLight = 0;
-  w.bolts.count = 0;
+  w.bolts.count = w.fires.count = w.orbs.count = 0;
   w.deathCause = cause;
   w.events.push({ type: 'death', x: p.x, y: p.y });
 }
@@ -108,7 +113,7 @@ function walk(w: World): void {
   const p = w.player;
   const c = w.commands;
   // Analog input keeps its length; diagonals never exceed full speed.
-  const speed = PLAYER.speed * (p.lastLight > 0 ? LAST_LIGHT.speed : 1);
+  const speed = moveSpeed(w) * (p.lastLight > 0 ? LAST_LIGHT.speed : 1);
   const scale = speed / Math.max(1, Math.hypot(c.moveX, c.moveY));
   const dvx = c.moveX * scale - p.vx;
   const dvy = c.moveY * scale - p.vy;
@@ -127,6 +132,7 @@ function tryDash(w: World): void {
   p.dashBuffer = 0;
   if (!trySpend(w, DASH.cost)) return;
   p.dashing = DASH.time;
+  p.trailTimer = 0;
   p.dashCooldown = DASH.cooldown;
   // Standing still: dash toward the aim point.
   p.dashAngle = c.moveX !== 0 || c.moveY !== 0 ? Math.atan2(c.moveY, c.moveX) : p.aim;
@@ -141,6 +147,7 @@ function tryFlare(w: World): void {
   if (!trySpend(w, FLARE.cost)) return;
   p.flareCooldown = FLARE.cooldown;
   w.events.push({ type: 'flare', x: p.x, y: p.y });
+  popOrbs(w, p.x, p.y, FLARE.radius);
   for (let i = 0; i < w.enemies.count; i++) {
     const e = w.enemies.at(i);
     const dx = e.x - p.x;
@@ -148,6 +155,14 @@ function tryFlare(w: World): void {
     if (e.hp <= 0 || dx * dx + dy * dy > FLARE.radius ** 2) continue;
     damageEnemy(w, e, FLARE.damage, Math.atan2(dy, dx), FLARE.push);
   }
+}
+
+function leaveTrail(w: World): void {
+  const p = w.player;
+  p.trailTimer -= SIM.step;
+  if (trailDamage(w) <= 0 || p.trailTimer > 0) return;
+  p.trailTimer += TRAIL.spacing;
+  addFire(w, p.x, p.y);
 }
 
 export function stepPlayer(w: World): void {
@@ -167,13 +182,15 @@ export function stepPlayer(w: World): void {
   p.dashBuffer = cool(p.dashBuffer);
   p.flareBuffer = cool(p.flareBuffer);
 
+  let dashed = false;
   if (p.dashing > 1e-9) {
     const speed = DASH.distance / DASH.time;
     p.x += Math.cos(p.dashAngle) * speed * dt;
     p.y += Math.sin(p.dashAngle) * speed * dt;
     // Leaves the dash at running speed instead of stopping dead.
-    p.vx = Math.cos(p.dashAngle) * PLAYER.speed;
-    p.vy = Math.sin(p.dashAngle) * PLAYER.speed;
+    p.vx = Math.cos(p.dashAngle) * moveSpeed(w);
+    p.vy = Math.sin(p.dashAngle) * moveSpeed(w);
+    dashed = true;
     p.dashing = cool(p.dashing);
     p.invulnerable = Math.max(p.invulnerable, dt);
   } else {
@@ -184,10 +201,16 @@ export function stepPlayer(w: World): void {
   }
   pushOutOfObstacles(p, PLAYER.radius, w.obstacles);
   keepInArena(p, PLAYER.radius);
+  if (dashed) leaveTrail(w);
 
   if (c.fire && p.fireCooldown <= 1e-9 && p.lastLight <= 0) {
-    p.fireCooldown = 1 / SHOT.rate;
-    if (trySpend(w, SHOT.cost)) fireBolt(w, p.aim);
+    p.fireCooldown = 1 / fireRate(w);
+    if (trySpend(w, shotCost(w))) {
+      const bolts = boltCount(w);
+      for (let i = 0; i < bolts; i++) fireBolt(w, p.x, p.y, p.aim + (i - (bolts - 1) / 2) * SHOT.spread);
+      const x = p.x + Math.cos(p.aim) * SHOT.muzzle;
+      w.events.push({ type: 'shot', x, y: p.y + Math.sin(p.aim) * SHOT.muzzle, angle: p.aim });
+    }
   }
 }
 
@@ -198,7 +221,7 @@ export function stepLantern(w: World): void {
       p.lastLight -= SIM.step;
       if (p.lastLight <= 1e-9) die(w, 'dark');
     } else {
-      loseLight(w, LIGHT.drain * SIM.step, 'dark');
+      loseLight(w, drainRate(w) * SIM.step, 'dark');
     }
   }
   const target = p.light > 0 ? lightRadius(p.light) : LAST_LIGHT.sparkRadius;

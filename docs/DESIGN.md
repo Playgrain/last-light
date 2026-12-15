@@ -309,3 +309,9 @@ Start now with milestone 1. First give me a plan of no more than 10 lines, then 
 | 2 | Lurkers start a lunge only on screen, and never from closer than 150 unless stuck | Keeps the lunge fair when the light is small. |
 | 2 | Lurkers rest 0.9 s after a lunge | Not specified. Gives the player a moment to strike back. |
 | 2 | Dash and flare presses count up to 0.15 s early | Not specified. Feels more responsive. |
+| 3 | 0.6 s of invulnerability after choosing an upgrade, and cards ignore input for the first 0.35 s | Not specified. Prevents unfair hits and accidental picks. |
+| 3 | Flares and the relight burst destroy orbs, and dashes pass through them | Not specified. Makes the flare a real answer to Snuffers. |
+| 3 | Twin Flame adds 0.5 light to the cost per shot, not per bolt. Thrifty Flame does not reduce that part | Follows "15% less of the base cost". |
+| 3 | Fireflies rest during Last Light | The player cannot shoot in that state. |
+| 3 | Runs abandoned from the pause menu count for the best results | Not specified. Nobody should lose a record by restarting. |
+| 3 | Husks resist knockback | Not specified. Makes them feel heavy. |

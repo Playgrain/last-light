@@ -14,7 +14,7 @@ interface Tone {
 const PENTATONIC = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
 
 /** Never dropped, even when many sounds play. */
-const IMPORTANT = new Set(['hurt', 'death', 'windup', 'surge', 'lastLight', 'relight', 'flare']);
+const IMPORTANT = new Set(['hurt', 'death', 'windup', 'surge', 'lastLight', 'relight', 'flare', 'levelUp']);
 
 /** All sound is synthesized. Silent until unlock() runs inside a user gesture. */
 export class Audio {
@@ -103,7 +103,32 @@ export class Audio {
         this.noise(2400, 0.5, 0.6, 0);
         this.tone({ type: 'triangle', from: 520, to: 1300, time: 0.3, gain: 0.16 }, 0);
         break;
+      case 'spark':
+        this.tone({ type: 'triangle', from: 1300, to: 700, time: 0.07, gain: 0.1 }, pan);
+        break;
+      case 'spit':
+        this.tone({ type: 'sine', from: 300, to: 90, time: 0.22, gain: 0.4 }, pan);
+        this.noise(800, 0.14, 0.25, pan);
+        break;
+      case 'orbPop':
+        this.tone({ type: 'sine', from: 180, to: 420, time: 0.08, gain: 0.22 }, pan);
+        this.noise(1400, 0.07, 0.18, pan);
+        break;
+      case 'explode':
+        this.tone({ type: 'sine', from: 170, to: 40, time: 0.32, gain: 0.6 }, pan);
+        this.noise(1300, 0.28, 0.5, pan);
+        break;
+      case 'levelUp':
+        [0, 4, 7, 12, 16].forEach((n, i) => {
+          const f = 440 * 2 ** (n / 12);
+          this.tone({ type: 'triangle', from: f, to: f, time: 0.3, gain: 0.2, delay: i * 0.07 }, 0, false);
+        });
+        break;
       case 'windup':
+        if (e.kind === 'snuffer') {
+          this.tone({ type: 'sine', from: 140, to: 330, time: 0.45, gain: 0.22 }, pan);
+          break;
+        }
         // A rising growl, loud enough to find the Lurker by ear.
         this.tone({ type: 'sawtooth', from: 62, to: 150, time: 0.58, gain: 0.34 }, pan);
         this.tone({ type: 'square', from: 93, to: 225, time: 0.58, gain: 0.1 }, pan);
@@ -146,6 +171,15 @@ export class Audio {
     this.nextBeat = ctx.currentTime + 0.42 + 0.45 * (p.lastLight / p.lastLightTotal);
     this.tone({ type: 'sine', from: 78, to: 42, time: 0.16, gain: 0.9 }, 0, false, this.direct);
     this.tone({ type: 'sine', from: 66, to: 38, time: 0.18, gain: 0.65, delay: 0.17 }, 0, false, this.direct);
+  }
+
+  /** An upgrade was picked. */
+  chosen(): void {
+    if (!this.ctx) return;
+    [12, 19].forEach((n, i) => {
+      const f = 440 * 2 ** (n / 12);
+      this.tone({ type: 'sine', from: f, to: f, time: 0.25, gain: 0.22, delay: i * 0.08 }, 0, false);
+    });
   }
 
   relight(): void {

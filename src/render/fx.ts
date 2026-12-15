@@ -1,4 +1,4 @@
-import { COLORS, FEEL, FLARE, LAST_LIGHT } from '../config.ts';
+import { COLORS, ENEMIES, FEEL, FLARE, LAST_LIGHT, WILDFIRE } from '../config.ts';
 import { Pool } from '../sim/pool.ts';
 import { Rng } from '../sim/rng.ts';
 import type { GameEvent, World } from '../sim/world.ts';
@@ -92,7 +92,7 @@ export class Fx {
         this.flash(e.x, e.y, 130, 0.2);
         this.burst(e.x, e.y, 12, 210, e.angle, 1.5, '#3A2A78', 8, 0.5, false);
         this.burst(e.x, e.y, 8, 330, e.angle, 1.1, '#FFC23D', 3, 0.35, true);
-        if (e.kind === 'lurker') {
+        if (ENEMIES[e.kind].heavy) {
           this.addShake(FEEL.killShake);
           this.burst(e.x, e.y, 14, 300, 0, Math.PI, '#3A2A78', 11, 0.7, false);
         }
@@ -117,7 +117,27 @@ export class Fx {
         this.ring(e.x, e.y, FLARE.radius, 0.4, COLORS.core);
         this.burst(e.x, e.y, 36, 900, 0, Math.PI, '#FFC23D', 4, 0.6, true);
         break;
+      case 'spark':
+        this.flash(e.x, e.y, 40, 0.08);
+        break;
+      case 'spit':
+        this.burst(e.x, e.y, 6, 120, 0, Math.PI, '#FFB0C8', 2, 0.3, true);
+        break;
+      case 'orbPop':
+        this.burst(e.x, e.y, 8, 170, 0, Math.PI, '#FF4D6D', 2.5, 0.3, true);
+        break;
+      case 'explode':
+        this.addShake(FEEL.killShake);
+        this.flash(e.x, e.y, WILDFIRE.radius * 1.6, 0.25);
+        this.ring(e.x, e.y, WILDFIRE.radius, 0.3, COLORS.lantern);
+        this.burst(e.x, e.y, 18, 420, 0, Math.PI, '#FFC23D', 3.5, 0.4, true);
+        break;
+      case 'levelUp':
+        this.ring(e.x, e.y, 120, 0.5, COLORS.core);
+        this.burst(e.x, e.y, 20, 260, 0, Math.PI, '#FFF3DC', 2.5, 0.7, true);
+        break;
       case 'windup':
+        if (e.kind !== 'lurker') break;
         this.burst(e.x, e.y, 6, 90, 0, Math.PI, '#FF3B30', 2.5, 0.5, true);
         break;
       case 'lastLight':

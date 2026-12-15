@@ -3,6 +3,7 @@ import { ENEMIES } from '../config.ts';
 import type { EnemyKind } from '../config.ts';
 import type { Fx } from '../render/fx.ts';
 import { trySpawn } from '../sim/spawner.ts';
+import { embersForLevel, gainEmbers, maxLight } from '../sim/upgrades.ts';
 import type { World } from '../sim/world.ts';
 
 export class DebugPanel {
@@ -28,10 +29,14 @@ export class DebugPanel {
       god.textContent = `Invulnerable: ${this.godMode ? 'on' : 'off'}`;
     });
     this.number('Set light', 100, (v) => {
-      world().player.light = Math.max(1, Math.min(100, v));
+      world().player.light = Math.max(1, Math.min(maxLight(world()), v));
       world().player.lastLight = 0;
     });
     this.number('Jump to time (s)', 300, (v) => (world().time = Math.max(0, v)));
+    this.button('Grant a level', () => {
+      const w = world();
+      gainEmbers(w, embersForLevel(w.level) - w.levelEmbers);
+    });
     for (const kind of Object.keys(ENEMIES) as EnemyKind[]) {
       this.number(`Spawn ${kind}`, 10, (v) => {
         for (let i = 0; i < v; i++) trySpawn(world(), kind);
@@ -56,6 +61,8 @@ export class DebugPanel {
       `bolts     ${w.bolts.count}`,
       `embers    ${w.embers.count}`,
       `blooms    ${w.blooms.count}`,
+      `orbs      ${w.orbs.count}`,
+      `level     ${w.level} (${w.levelEmbers}/${embersForLevel(w.level)})`,
       `last light ${w.player.lastLightUses}x`,
       `particles ${this.fx.particles.count}`,
     ].join('\n');

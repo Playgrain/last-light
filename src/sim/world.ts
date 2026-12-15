@@ -1,5 +1,5 @@
-import { ARENA, BLOOM, SIM, SPAWN } from '../config.ts';
-import type { EnemyKind } from '../config.ts';
+import { ARENA, BLOOM, SCORE, SIM, SPAWN } from '../config.ts';
+import type { EnemyKind, UpgradeId } from '../config.ts';
 import { createObstacles } from './arena.ts';
 import type { Obstacle } from './arena.ts';
 import { createBolt, stepBolts } from './bolts.ts';
@@ -7,10 +7,12 @@ import { createCamera, stepCamera } from './camera.ts';
 import { createEnemy, removeDead, stepContacts, stepEnemies } from './enemies.ts';
 import { Grid } from './grid.ts';
 import { createBloom, createEmber, stepBlooms, stepEmbers } from './pickups.ts';
+import { createFire, createOrb, stepFireflies, stepFires, stepOrbs } from './hazards.ts';
 import { createPlayer, stepLantern, stepPlayer } from './player.ts';
 import { Pool } from './pool.ts';
 import { Rng } from './rng.ts';
 import { stepSpawner } from './spawner.ts';
+import { noUpgrades } from './upgrades.ts';
 
 /** What the player wants to do. Written by input (or a bot), read by the simulation. */
 export interface Commands {
@@ -30,7 +32,9 @@ export type GameEvent =
   | { type: 'shot' | 'blocked' | 'hit' | 'dash'; x: number; y: number; angle: number }
   | { type: 'kill'; x: number; y: number; angle: number; kind: EnemyKind }
   | { type: 'empty' | 'ember' | 'bloom' | 'hurt' | 'death'; x: number; y: number }
-  | { type: 'flare' | 'lastLight' | 'relight' | 'windup' | 'surge'; x: number; y: number };
+  | { type: 'flare' | 'lastLight' | 'relight' | 'surge' | 'levelUp'; x: number; y: number }
+  | { type: 'spark' | 'spit' | 'orbPop' | 'explode'; x: number; y: number }
+  | { type: 'windup'; x: number; y: number; kind: EnemyKind };
 
 export class World {
   readonly rng: Rng;
@@ -42,6 +46,8 @@ export class World {
   readonly bolts = new Pool(createBolt);
   readonly embers = new Pool(createEmber);
   readonly blooms = new Pool(createBloom);
+  readonly orbs = new Pool(createOrb);
+  readonly fires = new Pool(createFire);
   readonly grid = new Grid();
   /** Enemy types that have appeared in this run. */
   readonly seen = new Set<EnemyKind>();
@@ -50,6 +56,16 @@ export class World {
   time = 0;
   kills = 0;
   embersTaken = 0;
+  /** Points from kills. The score adds the time survived. */
+  points = 0;
+  level = 1;
+  /** Embers collected toward the next level. */
+  levelEmbers = 0;
+  readonly upgrades = noUpgrades();
+  /** The cards of a level-up. The world stands still while this is set. */
+  offers: UpgradeId[] | null = null;
+  fireflyTimer = 0;
+  nextEnemyId = 1;
   spawnTimer = SPAWN.first;
   bloomTimer = BLOOM.interval;
   surging = false;
@@ -63,10 +79,14 @@ export class World {
     this.camera = createCamera(viewWidth);
   }
 
-  /** Advances one fixed step. Does nothing once the player is dead. */
+  get score(): number {
+    return this.points + Math.floor(this.time) * SCORE.perSecond;
+  }
+
+  /** Advances one fixed step. Does nothing once the player is dead or while upgrades are offered. */
   step(): void {
     this.rememberPositions();
-    if (!this.player.alive) return;
+    if (!this.player.alive || this.offers) return;
     this.time += SIM.step;
 
     stepPlayer(this);
@@ -74,8 +94,11 @@ export class World {
     this.rebuildGrid();
     stepEnemies(this);
     this.rebuildGrid();
+    stepFireflies(this);
     stepBolts(this);
+    stepFires(this);
     stepContacts(this);
+    if (this.player.alive) stepOrbs(this);
     removeDead(this);
     if (this.player.alive) {
       stepEmbers(this);
@@ -101,7 +124,7 @@ export class World {
     p.prevRadius = p.radius;
     this.camera.prevX = this.camera.x;
     this.camera.prevY = this.camera.y;
-    for (const pool of [this.enemies, this.bolts, this.embers]) {
+    for (const pool of [this.enemies, this.bolts, this.embers, this.orbs]) {
       for (let i = 0; i < pool.count; i++) {
         const o = pool.at(i);
         o.prevX = o.x;

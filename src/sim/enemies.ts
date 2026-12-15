@@ -1,12 +1,16 @@
-import { ARENA, ENEMIES, ENEMY, LURKER, MOTH, PLAYER, SIM } from '../config.ts';
+import { ARENA, ENEMIES, ENEMY, HUSK, LURKER, MOTH, PLAYER, SIM, SNUFFER, SPAWN, WILDFIRE } from '../config.ts';
 import type { EnemyKind } from '../config.ts';
 import { keepInArena, pushOutOfObstacles } from './arena.ts';
 import { isOnScreen } from './camera.ts';
+import { spitOrb } from './hazards.ts';
 import { dropEmbers } from './pickups.ts';
 import { loseLight } from './player.ts';
+import { explodeChance } from './upgrades.ts';
 import type { World } from './world.ts';
 
 export interface Enemy {
+  /** Unique within a run, so a piercing bolt hits each enemy once. */
+  id: number;
   kind: EnemyKind;
   x: number;
   y: number;
@@ -25,7 +29,9 @@ export interface Enemy {
   phase: number;
   /** Seconds since it appeared. */
   age: number;
-  /** Lurkers go through all of these. Everything else only moves. */
+  /** False for Shades released by a Husk. */
+  hasEmbers: boolean;
+  /** Lurkers use all of these, Snuffers the first two. Everything else only moves. */
   state: 'move' | 'windup' | 'lunge' | 'recover';
   /** Seconds in the current state for 'move', seconds left for the others. */
   timer: number;
@@ -36,12 +42,14 @@ export interface Enemy {
 export const MAX_ENEMY_RADIUS = Math.max(...Object.values(ENEMIES).map((e) => e.radius));
 
 export const createEnemy = (): Enemy => ({
-  kind: 'shade', x: 0, y: 0, prevX: 0, prevY: 0, dirX: 0, dirY: 0, pushX: 0, pushY: 0,
+  id: 0, hasEmbers: true, kind: 'shade', x: 0, y: 0, prevX: 0, prevY: 0, dirX: 0, dirY: 0, pushX: 0, pushY: 0,
   hp: 0, flash: 0, phase: 0, age: 0, state: 'move', timer: 0, heading: 0,
 });
 
 export function spawnEnemy(w: World, kind: EnemyKind, x: number, y: number): Enemy {
   const e = w.enemies.add();
+  e.id = w.nextEnemyId++;
+  e.hasEmbers = true;
   e.kind = kind;
   e.x = e.prevX = x;
   e.y = e.prevY = y;
@@ -56,8 +64,9 @@ export function spawnEnemy(w: World, kind: EnemyKind, x: number, y: number): Ene
 export function damageEnemy(w: World, e: Enemy, amount: number, angle: number, knockback: number): void {
   e.hp -= amount;
   e.flash = ENEMY.flash;
-  e.pushX += Math.cos(angle) * knockback;
-  e.pushY += Math.sin(angle) * knockback;
+  const shove = knockback * ENEMIES[e.kind].shove;
+  e.pushX += Math.cos(angle) * shove;
+  e.pushY += Math.sin(angle) * shove;
   if (e.hp > 0) w.events.push({ type: 'hit', x: e.x, y: e.y, angle });
   else w.events.push({ type: 'kill', x: e.x, y: e.y, angle, kind: e.kind });
 }
@@ -149,7 +158,7 @@ function thinkLurker(w: World, e: Enemy, toX: number, toY: number, dist: number)
     // Waits for a clean lunge from the edge, unless it is stuck inside the light.
     if (ready && (dist > edge - 45 || e.timer > LURKER.impatience)) {
       setState(e, 'windup', LURKER.windup);
-      w.events.push({ type: 'windup', x: e.x, y: e.y });
+      w.events.push({ type: 'windup', x: e.x, y: e.y, kind: e.kind });
       return;
     }
     // Keeps closing in while off screen, because a hidden lunge would be unfair.
@@ -176,6 +185,38 @@ function thinkLurker(w: World, e: Enemy, toX: number, toY: number, dist: number)
   else setState(e, 'move', 0);
 }
 
+function thinkSnuffer(w: World, e: Enemy, toX: number, toY: number, dist: number): void {
+  want.speed = 0;
+  want.x = toX;
+  want.y = toY;
+  if (e.state === 'windup') {
+    e.timer -= SIM.step;
+    if (e.timer > 0) return;
+    spitOrb(w, e.x, e.y, Math.atan2(toY, toX));
+    setState(e, 'move', 0);
+    return;
+  }
+  e.timer += SIM.step;
+  const visible = isOnScreen(w.camera, e.x, e.y, SNUFFER.screenMargin);
+  if (visible && e.timer >= SNUFFER.cooldown && dist < SNUFFER.distance * 1.6) {
+    setState(e, 'windup', SNUFFER.windup);
+    w.events.push({ type: 'windup', x: e.x, y: e.y, kind: e.kind });
+    return;
+  }
+  want.speed = ENEMIES.snuffer.speed;
+  if (dist > SNUFFER.distance + SNUFFER.slack || !visible) return;
+  if (dist < SNUFFER.distance - SNUFFER.slack) {
+    want.x = -toX;
+    want.y = -toY;
+    return;
+  }
+  // At the right distance: circle slowly.
+  const side = e.phase < 0.5 ? 1 : -1;
+  want.x = -toY * side;
+  want.y = toX * side;
+  want.speed *= 0.5;
+}
+
 export function stepEnemies(w: World): void {
   const dt = SIM.step;
   const p = w.player;
@@ -194,6 +235,7 @@ export function stepEnemies(w: World): void {
 
     if (e.kind === 'moth') thinkMoth(w, e, toX, toY);
     else if (e.kind === 'lurker') thinkLurker(w, e, toX, toY, dist);
+    else if (e.kind === 'snuffer') thinkSnuffer(w, e, toX, toY, dist);
     else {
       want.x = toX;
       want.y = toY;
@@ -247,17 +289,48 @@ export function pushEnemiesAway(w: World, range: number, speed: number): void {
     const dy = e.y - w.player.y;
     const d = Math.hypot(dx, dy) || 1;
     if (d > range) continue;
-    e.pushX += (dx / d) * speed;
-    e.pushY += (dy / d) * speed;
+    const shove = speed * ENEMIES[e.kind].shove;
+    e.pushX += (dx / d) * shove;
+    e.pushY += (dy / d) * shove;
   }
 }
 
+/** Takes dead enemies out and triggers everything their death causes. */
 export function removeDead(w: World): void {
   for (let i = w.enemies.count - 1; i >= 0; i--) {
     const e = w.enemies.at(i);
     if (e.hp > 0) continue;
-    w.kills++;
-    dropEmbers(w, e.x, e.y, ENEMIES[e.kind].embers);
+    const { kind, x, y, hasEmbers } = e;
     w.enemies.removeAt(i);
+    w.kills++;
+    w.points += ENEMIES[kind].points;
+    if (hasEmbers) dropEmbers(w, x, y, ENEMIES[kind].embers);
+    if (kind === 'husk') releaseShades(w, x, y);
+    const chance = explodeChance(w);
+    if (chance > 0 && w.rng.next() < chance) explode(w, x, y);
+  }
+}
+
+function releaseShades(w: World, x: number, y: number): void {
+  const start = w.rng.range(0, Math.PI * 2);
+  for (let i = 0; i < HUSK.children && w.enemies.count < SPAWN.maxAlive; i++) {
+    const a = start + (i / HUSK.children) * Math.PI * 2;
+    const e = spawnEnemy(w, 'shade', x + Math.cos(a) * 14, y + Math.sin(a) * 14);
+    e.hasEmbers = false;
+    e.pushX = Math.cos(a) * HUSK.burst;
+    e.pushY = Math.sin(a) * HUSK.burst;
+    keepInArena(e, ENEMIES.shade.radius);
+  }
+}
+
+/** Enemies killed here are removed on the next step at the latest, so chains ripple outward. */
+function explode(w: World, x: number, y: number): void {
+  w.events.push({ type: 'explode', x, y });
+  for (let i = 0; i < w.enemies.count; i++) {
+    const e = w.enemies.at(i);
+    const dx = e.x - x;
+    const dy = e.y - y;
+    if (e.hp <= 0 || dx * dx + dy * dy > WILDFIRE.radius ** 2) continue;
+    damageEnemy(w, e, WILDFIRE.damage, Math.atan2(dy, dx), WILDFIRE.push);
   }
 }

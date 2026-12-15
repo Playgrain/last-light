@@ -1,27 +1,33 @@
-import { ARENA } from '../src/config.ts';
+import { ARENA, SIM } from '../src/config.ts';
 import { nearestGlow } from '../src/sim/pickups.ts';
 import { Rng } from '../src/sim/rng.ts';
-import type { World } from '../src/sim/world.ts';
+import { chooseUpgrade } from '../src/sim/upgrades.ts';
+import type { Commands, World } from '../src/sim/world.ts';
 
 /**
  * A simple player: shoots the nearest visible enemy, backs away from threats, fetches embers and blooms,
  * dashes out of tight spots and flares into crowds.
- * aimError is in radians, fireRange in units.
+ * aimError is in radians, fireRange in units, reaction in seconds.
  */
 export class Bot {
   private readonly rng: Rng;
   private readonly aimError: number;
   private readonly fireRange: number;
+  /** Decisions that have not reached the hands yet. */
+  private readonly pending: Commands[] = [];
+  private readonly delay: number;
   private error = 0;
   private errorTimer = 0;
 
-  constructor(seed: number, aimError = 0.06, fireRange = 330) {
+  constructor(seed: number, aimError = 0.06, fireRange = 330, reaction = 0) {
+    this.delay = Math.round(reaction / SIM.step);
     this.rng = new Rng(seed ^ 0x5eed);
     this.aimError = aimError;
     this.fireRange = fireRange;
   }
 
   drive(w: World): void {
+    while (w.offers) chooseUpgrade(w, this.rng.int(0, w.offers.length - 1));
     const p = w.player;
     const c = w.commands;
     let mx = 0;
@@ -61,6 +67,17 @@ export class Bot {
       }
     }
 
+    for (let i = 0; i < w.orbs.count; i++) {
+      const o = w.orbs.at(i);
+      const dx = p.x - o.x;
+      const dy = p.y - o.y;
+      const d = Math.hypot(dx, dy) || 1;
+      if (d > 140 || dx * o.vx + dy * o.vy < 0) continue;
+      const side = Math.sign(o.vx * dy - o.vy * dx) || 1;
+      mx += (-o.vy / 200) * side * 3;
+      my += (o.vx / 200) * side * 3;
+    }
+
     if (--this.errorTimer <= 0) {
       this.errorTimer = 12;
       this.error = this.rng.range(-1, 1) * this.aimError * 2;
@@ -83,5 +100,13 @@ export class Bot {
     const len = Math.hypot(mx, my);
     c.moveX = len > 0.2 ? mx / len : 0;
     c.moveY = len > 0.2 ? my / len : 0;
+    if (this.delay === 0) return;
+    // Aim stays current: people track a moving target well, but dodge late.
+    this.pending.push({ ...c });
+    const late = this.pending.length > this.delay ? this.pending.shift() : undefined;
+    c.moveX = late?.moveX ?? 0;
+    c.moveY = late?.moveY ?? 0;
+    c.dash = late?.dash ?? false;
+    c.flare = late?.flare ?? false;
   }
 }

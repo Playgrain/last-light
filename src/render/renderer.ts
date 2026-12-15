@@ -1,12 +1,14 @@
-import { ARENA, BLOOM, COLORS, EMBER, ENEMIES, FEEL, LIGHT, LURKER, VIEW } from '../config.ts';
+import { ARENA, BLOOM, COLORS, EMBER, ENEMIES, FEEL, LIGHT, LURKER, SNUFFER, TRAIL, VIEW } from '../config.ts';
 import type { EnemyKind } from '../config.ts';
 import { isOnScreen } from '../sim/camera.ts';
 import type { Enemy } from '../sim/enemies.ts';
+import { fireflyPosition } from '../sim/hazards.ts';
 import { nearestGlow } from '../sim/pickups.ts';
+import { fireflyCount, maxLight } from '../sim/upgrades.ts';
 import type { World } from '../sim/world.ts';
 import type { Fx } from './fx.ts';
 import { Scenery } from './scenery.ts';
-import { coreGlow, dangerGlow, fogSprite, holeSprite, lanternGlow, lurkerGlow, mothGlow, stamp, warmGlow } from './sprites.ts';
+import { coreGlow, dangerGlow, fogSprite, holeSprite, huskGlow, lanternGlow, lurkerGlow, mothGlow, snufferGlow, stamp, warmGlow } from './sprites.ts';
 import type { Stage } from './stage.ts';
 
 type G = CanvasRenderingContext2D;
@@ -15,6 +17,8 @@ const EYES: Record<EnemyKind, { color: string; glow: HTMLCanvasElement }> = {
   shade: { color: COLORS.danger, glow: dangerGlow },
   moth: { color: '#FF7AD9', glow: mothGlow },
   lurker: { color: '#FF3B30', glow: lurkerGlow },
+  snuffer: { color: '#FFB0C8', glow: snufferGlow },
+  husk: { color: '#D65CFF', glow: huskGlow },
 };
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
@@ -85,6 +89,9 @@ export class Renderer {
     if (p.lastLight > 0) this.drawEmberTrail(px, py);
     this.drawEmbers();
     this.drawBloomCores();
+    this.drawFires();
+    this.drawOrbs();
+    if (p.alive) this.drawFireflies(px, py);
     this.drawRings();
     this.drawBolts();
     this.drawParticles(true);
@@ -144,6 +151,11 @@ export class Renderer {
       const b = w.blooms.at(i);
       d.globalAlpha = 0.75;
       stamp(d, holeSprite, b.x, b.y, 85 * Math.min(1, b.age / BLOOM.growTime));
+    }
+    for (let i = 0; i < w.fires.count; i++) {
+      const f = w.fires.at(i);
+      d.globalAlpha = 0.6 * Math.min(1, f.life * 2);
+      stamp(d, holeSprite, f.x, f.y, 70);
     }
     for (let i = 0; i < fx.flashes.count; i++) {
       const f = fx.flashes.at(i);
@@ -260,7 +272,7 @@ export class Renderer {
 
   private drawLantern(x: number, y: number): void {
     const { g, fx, world: w } = this;
-    const light = w.player.light / LIGHT.max;
+    const light = w.player.light / maxLight(w);
     const back = fx.recoil * FEEL.recoil;
     g.save();
     g.translate(x - Math.cos(w.player.aim) * back, y - Math.sin(w.player.aim) * back);
@@ -300,6 +312,8 @@ export class Renderer {
     g.lineWidth = 1.5;
     if (e.kind === 'moth') mothPath(g, r, t);
     else if (e.kind === 'lurker') lurkerPath(g, r, t, e);
+    else if (e.kind === 'snuffer') snufferPath(g, r, t);
+    else if (e.kind === 'husk') huskPath(g, r, t);
     else shadePath(g, r, t);
     g.fill();
     g.stroke();
@@ -317,7 +331,8 @@ export class Renderer {
 
     // Eyes burn brighter as the enemy gets close, so near threats stand out.
     const near = Math.max(0, 1 - Math.hypot(e.x - w.player.x, e.y - w.player.y) / 260);
-    const charge = e.state === 'windup' ? 1 - e.timer / LURKER.windup : e.state === 'lunge' ? 1 : 0;
+    const windup = e.kind === 'snuffer' ? SNUFFER.windup : LURKER.windup;
+    const charge = e.state === 'windup' ? 1 - e.timer / windup : e.state === 'lunge' ? 1 : 0;
     const asleep = e.state === 'recover';
     const blinking = charge === 0 && (asleep || (fx.time * 0.31 + e.phase * 7) % 1 < 0.035);
 
@@ -327,6 +342,28 @@ export class Renderer {
     g.globalCompositeOperation = 'source-over';
     g.globalAlpha = 1;
     g.fillStyle = e.flash > 0 ? COLORS.night : color;
+    if (e.kind === 'snuffer') {
+      // One round eye that swells before it spits.
+      g.beginPath();
+      g.ellipse(x, y, r * (0.34 + charge * 0.22), blinking ? 1 : r * (0.34 + charge * 0.22), 0, 0, TAU);
+      g.fill();
+      g.fillStyle = COLORS.night;
+      g.beginPath();
+      g.arc(x + e.dirX * 2, y + e.dirY * 2, r * 0.13, 0, TAU);
+      g.fill();
+      return;
+    }
+    if (e.kind === 'husk') {
+      // Three pairs of eyes: one for each Shade inside.
+      for (const [ox, oy] of HUSK_FACES) {
+        for (const side of [-1, 1]) {
+          g.beginPath();
+          g.ellipse(x + ox * r + side * r * 0.15, y + oy * r, r * 0.09, blinking ? 0.8 : r * 0.13, side * -0.35, 0, TAU);
+          g.fill();
+        }
+      }
+      return;
+    }
     for (const side of [-1, 1]) {
       g.beginPath();
       if (e.kind === 'moth') g.arc(x + side * r * 0.3, y, blinking ? 0.8 : r * 0.21, 0, TAU);
@@ -337,6 +374,73 @@ export class Renderer {
       } else g.ellipse(x + side * r * 0.36, y, r * 0.2, blinking ? 0.8 : r * 0.28, side * -0.35, 0, TAU);
       g.fill();
     }
+  }
+
+  /** Dark balls with a burning rim, visible outside the light. */
+  private drawOrbs(): void {
+    const { g, fx, world: w, alpha } = this;
+    const r = SNUFFER.orbRadius;
+    for (let i = 0; i < w.orbs.count; i++) {
+      const o = w.orbs.at(i);
+      const x = mix(o.prevX, o.x, alpha);
+      const y = mix(o.prevY, o.y, alpha);
+      g.globalCompositeOperation = 'lighter';
+      g.globalAlpha = 0.6;
+      stamp(g, dangerGlow, x, y, r * 2.6 + Math.sin(fx.time * 12 + i) * 2);
+      g.globalCompositeOperation = 'source-over';
+      g.globalAlpha = 1;
+      g.fillStyle = COLORS.night;
+      g.strokeStyle = COLORS.danger;
+      g.lineWidth = 3;
+      g.beginPath();
+      g.arc(x, y, r, 0, TAU);
+      g.fill();
+      g.stroke();
+    }
+  }
+
+  private drawFires(): void {
+    const { g, fx, world: w } = this;
+    for (let i = 0; i < w.fires.count; i++) {
+      const f = w.fires.at(i);
+      const k = Math.min(1, f.life * 2);
+      g.globalCompositeOperation = 'lighter';
+      g.globalAlpha = 0.5 * k;
+      stamp(g, warmGlow, f.x, f.y, TRAIL.radius * 1.5);
+      g.globalCompositeOperation = 'source-over';
+      g.globalAlpha = 0.9 * k;
+      g.fillStyle = COLORS.lantern;
+      for (const side of [-1, 1]) {
+        const h = (13 + Math.sin(fx.time * 15 + i * 2 + side) * 5) * k;
+        const x = f.x + side * 8;
+        g.beginPath();
+        g.moveTo(x, f.y - h);
+        g.quadraticCurveTo(x + 7, f.y + 2, x, f.y + 7);
+        g.quadraticCurveTo(x - 7, f.y + 2, x, f.y - h);
+        g.fill();
+      }
+    }
+    g.globalAlpha = 1;
+  }
+
+  private drawFireflies(px: number, py: number): void {
+    const { g, fx, world: w } = this;
+    const awake = w.player.lastLight <= 0;
+    for (let i = 0; i < fireflyCount(w); i++) {
+      const at = fireflyPosition(w, i);
+      const x = at.x - w.player.x + px;
+      const y = at.y - w.player.y + py + Math.sin(fx.time * 6 + i) * 3;
+      g.globalCompositeOperation = 'lighter';
+      g.globalAlpha = awake ? 0.8 : 0.2;
+      stamp(g, warmGlow, x, y, 20);
+      g.globalCompositeOperation = 'source-over';
+      g.globalAlpha = awake ? 1 : 0.4;
+      g.fillStyle = COLORS.core;
+      g.beginPath();
+      g.arc(x, y, 3.5, 0, TAU);
+      g.fill();
+    }
+    g.globalAlpha = 1;
   }
 
   private drawBloomPlants(): void {
@@ -593,5 +697,38 @@ function lurkerPath(g: G, r: number, t: number, e: Enemy): void {
   g.quadraticCurveTo(r * 0.9, r * 0.45, r * 0.6, r * 0.9);
   g.quadraticCurveTo(0, r * 0.5, -r * 0.6, r * 0.9);
   g.quadraticCurveTo(-r * 0.9, r * 0.45, -r * 1.5, r * 0.8);
+  g.closePath();
+}
+
+const HUSK_FACES = [[0, -0.5], [-0.42, 0.05], [0.42, 0.05]] as const;
+
+/** A hooded, floating jar shape with drooping arms. */
+function snufferPath(g: G, r: number, t: number): void {
+  g.translate(0, Math.sin(t * 0.5) * 3);
+  g.beginPath();
+  g.moveTo(0, -r * 1.5);
+  g.quadraticCurveTo(r * 1.25, -r * 0.9, r * 0.95, r * 0.1);
+  g.quadraticCurveTo(r * 1.7, r * 0.5, r * 1.35, r * 1.3);
+  g.quadraticCurveTo(r * 0.9, r * 0.9, r * 0.55, r * 0.8);
+  g.quadraticCurveTo(0, r * 2 + Math.sin(t) * 2, -r * 0.55, r * 0.8);
+  g.quadraticCurveTo(-r * 0.9, r * 0.9, -r * 1.35, r * 1.3);
+  g.quadraticCurveTo(-r * 1.7, r * 0.5, -r * 0.95, r * 0.1);
+  g.quadraticCurveTo(-r * 1.25, -r * 0.9, 0, -r * 1.5);
+  g.closePath();
+}
+
+/** A heavy boulder of a body that rocks from side to side. */
+function huskPath(g: G, r: number, t: number): void {
+  g.rotate(Math.sin(t * 0.35) * 0.07);
+  g.beginPath();
+  g.moveTo(-r * 1.05, r * 0.85);
+  g.lineTo(-r * 1.15, -r * 0.1);
+  g.lineTo(-r * 0.75, -r * 0.75);
+  g.lineTo(-r * 0.2, -r * 1.1);
+  g.lineTo(r * 0.4, -r * 1.02);
+  g.lineTo(r * 0.95, -r * 0.6);
+  g.lineTo(r * 1.15, r * 0.1);
+  g.lineTo(r * 1, r * 0.85);
+  g.quadraticCurveTo(0, r * 1.15, -r * 1.05, r * 0.85);
   g.closePath();
 }

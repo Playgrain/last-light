@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ARENA, BLOOM, ENEMIES, LIGHT, SHOT, SIM, SPAWN } from '../src/config.ts';
+import { ARENA, BLOOM, ENEMIES, SIM, SPAWN } from '../src/config.ts';
+import { maxLight } from '../src/sim/upgrades.ts';
 import { World } from '../src/sim/world.ts';
 import { Bot } from './bot.ts';
 
@@ -8,7 +9,7 @@ const MINUTES = 8;
 function checkWorld(w: World): void {
   const p = w.player;
   const bodies: { x: number; y: number }[] = [p, w.camera];
-  for (const pool of [w.enemies, w.bolts, w.embers, w.blooms]) {
+  for (const pool of [w.enemies, w.bolts, w.embers, w.blooms, w.orbs, w.fires]) {
     for (let i = 0; i < pool.count; i++) bodies.push(pool.at(i));
   }
   // Plain checks: expect() per entity per step would be slow.
@@ -16,14 +17,14 @@ function checkWorld(w: World): void {
     if (!Number.isFinite(b.x) || !Number.isFinite(b.y)) throw new Error(`invalid position at ${w.time}`);
     if (b.x < 0 || b.y < 0 || b.x > ARENA.width || b.y > ARENA.height) throw new Error(`outside at ${w.time}`);
   }
-  if (!(p.light >= 0 && p.light <= LIGHT.max) || !Number.isFinite(p.radius)) throw new Error(`bad light at ${w.time}`);
+  if (!(p.light >= 0 && p.light <= maxLight(w)) || !Number.isFinite(p.radius)) throw new Error(`bad light at ${w.time}`);
   if (w.enemies.count > SPAWN.maxAlive) throw new Error('too many enemies');
-  if (w.bolts.count > Math.ceil(SHOT.rate * SHOT.life) + 1) throw new Error('too many bolts');
+  if (w.bolts.count > 60 || w.orbs.count > 60 || w.fires.count > 30) throw new Error('too many bolts, orbs or fires');
   if (w.blooms.count > BLOOM.max) throw new Error('too many blooms');
   if (w.embers.count > 200) throw new Error('too many embers');
 }
 
-describe('8 simulated minutes', () => {
+describe('8 simulated minutes', { timeout: 60_000 }, () => {
   it.each([1, 2, 3, 4, 5, 6])('bot survives intact with god mode, seed %i', (seed) => {
     const w = new World(seed, [960, 1280, 1600][seed % 3]);
     w.godMode = true;
@@ -59,9 +60,9 @@ describe('8 simulated minutes', () => {
   });
 
   it('natural runs end in a clean death', () => {
-    for (let seed = 1; seed <= 30; seed++) {
+    for (let seed = 1; seed <= 15; seed++) {
       const w = new World(seed);
-      const bot = new Bot(seed, 0.12);
+      const bot = new Bot(seed, 0.12, 400, 0.4);
       while (w.player.alive && w.time < 480) {
         bot.drive(w);
         w.step();

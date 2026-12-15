@@ -5,14 +5,14 @@ import { World } from '../src/sim/world.ts';
 const RUNS = 60;
 const CAP = 480; // s
 
-const skills: [name: string, aimError: number, fireRange: number][] = [
-  ['rookie', 0.16, 420],
-  ['average', 0.09, 340],
-  ['good', 0.05, 280],
-  ['perfect', 0, 240],
+const skills: [name: string, aimError: number, fireRange: number, reaction: number][] = [
+  ['rookie', 0.12, 400, 0.4],
+  ['average', 0.08, 340, 0.28],
+  ['good', 0.05, 300, 0.2],
+  ['perfect', 0, 260, 0],
 ];
 
-for (const [name, aimError, fireRange] of skills) {
+for (const [name, aimError, fireRange, reaction] of skills) {
   const times: number[] = [];
   const causes: Record<string, number> = {};
   let shots = 0;
@@ -20,9 +20,10 @@ for (const [name, aimError, fireRange] of skills) {
   let kills = 0;
   let embers = 0;
   let lastLights = 0;
+  let levels = 0;
   for (let seed = 1; seed <= RUNS; seed++) {
     const w = new World(seed);
-    const bot = new Bot(seed, aimError, fireRange);
+    const bot = new Bot(seed, aimError, fireRange, reaction);
     while (w.player.alive && w.time < CAP) {
       bot.drive(w);
       w.step();
@@ -33,6 +34,7 @@ for (const [name, aimError, fireRange] of skills) {
       w.events.length = 0;
     }
     times.push(w.time);
+    levels += w.level;
     kills += w.kills;
     embers += w.embersTaken;
     lastLights += w.player.lastLightUses;
@@ -43,6 +45,6 @@ for (const [name, aimError, fireRange] of skills) {
   const at = (q: number) => times[Math.floor(q * (RUNS - 1))]!.toFixed(0).padStart(4);
   console.log(
     `${name.padEnd(8)} time p10/50/90: ${at(0.1)}${at(0.5)}${at(0.9)} s  accuracy ${((hits / shots) * 100).toFixed(0)}%` +
-      `  kills ${(kills / RUNS).toFixed(0)}  embers taken ${((embers / kills) * 100).toFixed(0)}%  last lights ${(lastLights / RUNS).toFixed(1)}  ends ${JSON.stringify(causes)}`,
+      `  kills ${(kills / RUNS).toFixed(0)}  embers taken ${((embers / kills) * 100).toFixed(0)}%  last lights ${(lastLights / RUNS).toFixed(1)}  level ${(levels / RUNS).toFixed(1)}  ends ${JSON.stringify(causes)}`,
   );
 }

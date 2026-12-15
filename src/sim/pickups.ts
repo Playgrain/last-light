@@ -1,6 +1,7 @@
 import { ARENA, BLOOM, EMBER, ENEMIES, LAST_LIGHT, PLAYER, SIM } from '../config.ts';
 import { hitsObstacle, keepInArena, pushOutOfObstacles } from './arena.ts';
 import { gainLight } from './player.ts';
+import { gainEmbers, magnetRadius } from './upgrades.ts';
 import type { World } from './world.ts';
 
 export interface Ember {
@@ -92,6 +93,7 @@ function isOnEnemy(w: World, x: number, y: number): boolean {
 export function stepEmbers(w: World): void {
   const dt = SIM.step;
   const p = w.player;
+  const pull = magnetRadius(w);
   for (let i = w.embers.count - 1; i >= 0; i--) {
     const m = w.embers.at(i);
     const dx = p.x - m.x;
@@ -103,10 +105,11 @@ export function stepEmbers(w: World): void {
       w.embersTaken++;
       w.events.push({ type: 'ember', x: m.x, y: m.y });
       w.embers.removeAt(i);
+      gainEmbers(w, 1);
       continue;
     }
 
-    if (m.flying < 0 && dist < EMBER.magnetRadius) m.flying = 0;
+    if (m.flying < 0 && dist < pull) m.flying = 0;
     if (m.flying >= 0) {
       // Keeps some of its old direction at first, which makes the path curve.
       m.flying += dt;
@@ -142,6 +145,7 @@ export function stepBlooms(w: World): void {
     gainLight(w, BLOOM.light);
     w.events.push({ type: 'bloom', x: b.x, y: b.y });
     w.blooms.removeAt(i);
+    gainEmbers(w, BLOOM.embers);
   }
 
   w.bloomTimer -= SIM.step;

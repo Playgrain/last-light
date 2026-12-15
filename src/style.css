@@ -126,7 +126,125 @@ body {
   position: relative;
 }
 
-.hud-kills {
+.hud .hud-track {
+  position: relative;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.hud-level {
+  position: absolute;
+  top: calc(18 * var(--u));
+  left: calc(24 * var(--u));
+  width: calc(150 * var(--u));
+  font-size: max(14px, calc(20 * var(--u)));
+  font-weight: 600;
+  text-shadow: 0 2px 10px var(--night);
+}
+
+.hud-level .hud-fill {
+  background: var(--core);
+}
+
+.cards {
+  display: flex;
+  gap: calc(20 * var(--u));
+  margin: calc(12 * var(--u)) 0;
+}
+
+button.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(12 * var(--u));
+  width: calc(250 * var(--u));
+  min-height: calc(310 * var(--u));
+  padding: calc(34 * var(--u)) calc(20 * var(--u)) calc(22 * var(--u));
+  border: 2px solid rgb(255 243 220 / 0.22);
+  border-radius: calc(20 * var(--u));
+  background: var(--ground);
+  color: var(--core);
+  font-size: max(14px, calc(19 * var(--u)));
+  font-weight: 500;
+  line-height: 1.4;
+  transition: transform 0.12s;
+}
+
+button.card:hover,
+button.card:focus-visible {
+  border-color: var(--lantern);
+  transform: translateY(calc(-6 * var(--u)));
+}
+
+.card svg {
+  width: calc(72 * var(--u));
+  color: var(--lantern);
+}
+
+.card strong {
+  font-size: max(17px, calc(26 * var(--u)));
+}
+
+.card kbd {
+  position: absolute;
+  top: calc(12 * var(--u));
+  left: calc(16 * var(--u));
+  font: inherit;
+  opacity: 0.7;
+}
+
+.pips {
+  display: flex;
+  gap: calc(6 * var(--u));
+  margin-top: auto;
+}
+
+.pips i {
+  width: calc(12 * var(--u));
+  height: calc(12 * var(--u));
+  border: 2px solid var(--lantern);
+  border-radius: 50%;
+}
+
+.pips i.on {
+  background: var(--lantern);
+}
+
+.upgrades {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: calc(8 * var(--u));
+  max-width: calc(820 * var(--u));
+  margin: calc(10 * var(--u)) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.upgrades li {
+  display: flex;
+  align-items: center;
+  gap: calc(6 * var(--u));
+  padding: calc(5 * var(--u)) calc(14 * var(--u));
+  border-radius: 99px;
+  background: rgb(255 243 220 / 0.1);
+  font-size: max(13px, calc(16 * var(--u)));
+}
+
+.upgrades svg {
+  width: calc(18 * var(--u));
+  color: var(--lantern);
+}
+
+.record,
+.best {
+  color: var(--lantern);
+  font-weight: 700;
+  white-space: pre;
+}
+
+.hud-score {
   position: absolute;
   top: calc(18 * var(--u));
   right: calc(24 * var(--u));
@@ -149,7 +267,7 @@ body {
 }
 
 .screen.dim {
-  background: rgb(11 8 32 / 0.62);
+  background: rgb(11 8 32 / 0.8);
 }
 
 .screen.title p + p {

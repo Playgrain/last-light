@@ -8,6 +8,8 @@ Browser survival shooter by Playgrain. The full brief is `docs/DESIGN.md`; updat
 - `npm run check`: linter, tests, type check, build. Must pass before a milestone is called done.
 - `npm run balance`: survival statistics for bots of four skill levels. Run it before and after changing numbers.
 
+Balance bots are only a rough guide: without a reaction delay they play far better than people.
+
 ## Design pillars, in order
 
 1. **Light is everything.** Health, ammo and vision are one number. Never add another bar.
@@ -22,6 +24,7 @@ Browser survival shooter by Playgrain. The full brief is `docs/DESIGN.md`; updat
 - `src/render/`, `src/audio/`: read the world, never change it. `fx.ts` owns particles, shake and flashes, with its own random generator.
 - `src/input/`: writes `world.commands`. Bots write the same object.
 - `src/ui/`: HTML over the canvas. `debug.ts` is loaded only in development.
+- `src/storage.ts`: best results in localStorage. Must never throw.
 - `src/main.ts`: fixed-step loop, screen state, and passing events along.
 
 The sim reports what happened through `world.events`. `main.ts` hands each event to effects and sound, then empties the list.
@@ -37,9 +40,11 @@ The camera lives in the sim because spawn points depend on what is visible. Shak
 - TypeScript stays at 6.0 until typescript-eslint supports 7.
 - `player.lastLight > 0` means the Last Light state. Light is 0 in it, and `gainLight` relights.
 - Use mouse events for buttons: pointer events miss a second button pressed while the first is held.
+- Never read an upgradable number from `config.ts` directly. Use the functions in `sim/upgrades.ts` (`fireRate(w)`, `maxLight(w)`).
+- While `world.offers` is set, `step()` does nothing until `chooseUpgrade()` is called.
 - No runtime dependencies, image files, audio files or network requests.
 
 ## Status
 
-Milestones 1 (core feel) and 2 (full light system) are done. Stop after each milestone and wait for feedback.
-Not there yet: upgrades, Snuffers, Husks, score, saving (3); boss (4); settings, music, touch, gamepad (5).
+Milestones 1 (core feel), 2 (full light system) and 3 (progression) are done. Stop after each milestone and wait for feedback.
+Not there yet: boss and endless mode (4); settings, music, hints, touch, gamepad (5); release (6).
