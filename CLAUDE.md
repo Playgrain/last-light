@@ -53,4 +53,4 @@ The camera lives in the sim because spawn points depend on what is visible. Shak
 
 ## Status
 
-All 6 milestones are done. The license is still undecided: ask before adding one.
+All 6 milestones are done. The game is all rights reserved (`LICENSE`).

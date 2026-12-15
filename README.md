@@ -48,3 +48,7 @@ In development, the backquote key or F2 opens the debug panel.
 - `src/render/`, `src/audio/`, `src/input/`, `src/ui/`: drawing, sound, controls and menus
 - `tests/`: rule tests, and bots that play whole runs
 - `docs/DESIGN.md`: the design brief and every change made to it
+
+## License
+
+Copyright (c) 2026 Playgrain. All rights reserved. See [LICENSE](LICENSE).
