@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" role="img" aria-label="Playgrain">
+  <rect width="1000" height="1000" fill="#2A1E5C"/>
+  <g stroke-width="30" stroke-linejoin="round">
+    <path fill="#FFF3DC" stroke="#FFF3DC" d="M500 435C395 350 385 225 500 85C615 225 605 350 500 435Z"/>
+    <path fill="#FFC23D" stroke="#FFC23D" transform="rotate(90 500 500)" d="M500 435C395 350 385 225 500 85C615 225 605 350 500 435Z"/>
+    <path fill="#FFF3DC" stroke="#FFF3DC" transform="rotate(180 500 500)" d="M500 435C395 350 385 225 500 85C615 225 605 350 500 435Z"/>
+    <path fill="#FFF3DC" stroke="#FFF3DC" transform="rotate(270 500 500)" d="M500 435C395 350 385 225 500 85C615 225 605 350 500 435Z"/>
+  </g>
+</svg>
