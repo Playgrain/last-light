@@ -78,7 +78,7 @@ export class Audio {
   setVolumes(music: number, effects: number): void {
     this.volumes = { music, effects };
     if (!this.ctx) return;
-    this.musicVolume.gain.setTargetAtTime(music * music, this.ctx.currentTime, 0.03);
+    this.musicVolume.gain.setTargetAtTime(music * music * 2.5, this.ctx.currentTime, 0.03);
     this.effects.gain.setTargetAtTime(effects * effects * 1.5, this.ctx.currentTime, 0.03);
   }
 

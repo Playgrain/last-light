@@ -22,9 +22,11 @@ Balance bots are only a rough guide: without a reaction delay they play far bett
 - `src/config.ts`: every tunable number, with its unit.
 - `src/sim/`: the game rules. No browser APIs and no `Math.random` (the linter enforces both). `World.step()` advances one 1/60 s step.
 - `src/render/`, `src/audio/`: read the world, never change it. `fx.ts` owns particles, shake and flashes, with its own random generator.
-- `src/input/`: writes `world.commands`. Bots write the same object.
+- `src/audio/music.ts`: the generated music. `main.ts` describes the moment with `mood()` every frame.
+- `src/input/`: keyboard, mouse, touch and gamepad. Writes `world.commands`. Bots write the same object. `input.device` is what the player used last.
 - `src/ui/`: HTML over the canvas. `debug.ts` is loaded only in development.
-- `src/storage.ts`: best results in localStorage. Must never throw.
+- `src/render/quality.ts`: draws less when frames run slow.
+- `src/storage.ts`: best results, settings and finished hints in localStorage, as one object. Must never throw.
 - `src/main.ts`: fixed-step loop, screen state, and passing events along.
 
 The sim reports what happened through `world.events`. `main.ts` hands each event to effects and sound, then empties the list.
@@ -44,9 +46,12 @@ The camera lives in the sim because spawn points depend on what is visible. Shak
 - While `world.offers` is set, `step()` does nothing until `chooseUpgrade()` is called.
 - The boss is `world.boss`, not an enemy in the pool. Anything that damages enemies must also call `damageBoss()`.
 - `world.won` freezes the world until `continueIntoNight()`. `main.ts` plays freeze, dawn and victory screen in that time.
+- Settings are one shared object, changed in place by `Screens`. Effects and rendering read it as `fx.settings`.
+- Text that depends on the input device uses `perDevice()` in `screens.ts`; CSS shows the right part through `data-device`.
+- Any new flash or blink must respect `settings.reducedFlashing`.
 - No runtime dependencies, image files, audio files or network requests.
 
 ## Status
 
-Milestones 1 (core feel), 2 (full light system), 3 (progression) and 4 (boss and ending) are done. Stop after each milestone and wait for feedback.
-Not there yet: settings, music, hints, touch, gamepad (5); release (6).
+Milestones 1 to 5 (core feel, full light system, progression, boss and ending, polish) are done. Stop after each milestone and wait for feedback.
+Not there yet: final balance pass, license, GitHub Pages workflow (6).

@@ -322,3 +322,9 @@ Start now with milestone 1. First give me a plan of no more than 10 lines, then 
 | 4 | A red glow at the screen edge shows where the boss is when out of view | Fairness pillar. |
 | 4 | Continuing gives at least 50 light and 2 calm seconds | Not specified. A win at 1 light should not end at once. |
 | 4 | Wildfire explosions do not hurt the boss | Not specified. Keeps the fight about aiming. |
+| 5 | Auto-fire shoots only when an enemy or the boss is in the sights, within 420 units and not behind a rock | Firing all the time would burn the light away. |
+| 5 | With touch or a gamepad, auto-fire also aims while the aim stick rests | Not specified. Makes one-thumb play possible. |
+| 5 | High-contrast enemies have a bright outline that also shows in the dark | Not specified. Makes the dark less dark, which is the point of the setting. |
+| 5 | With reduced flashing, a flare lights only the area around the player | The full-screen brightening is what the setting must remove. |
+| 5 | Quality returns to full if drawing less does not raise the frame rate | Not specified. Some devices limit the frame rate to save power. |
+| 5 | Short hints replace the controls text on the title screen. Controls are listed on the pause screen | Follows "teach by playing". |

@@ -4,19 +4,21 @@ You carry the last lantern in an endless night. Its light is your health, your a
 
 A top-down survival shooter for the browser, by Playgrain. It has no runtime dependencies and makes no network requests after loading.
 
-**Status:** milestone 4 of 6 (boss and ending). Keyboard and mouse only for now.
+**Status:** milestone 5 of 6 (polish).
 
 ## Controls
 
-| Action | Input |
-|---|---|
-| Move | WASD or arrows |
-| Aim and shoot | Mouse, hold the left button |
-| Dash | Space or Shift |
-| Flare | E or right mouse button |
-| Choose an upgrade | Click, 1 to 3, or left/right and Enter |
-| Pause | Esc or P |
-| Restart after death | Click, Space or Enter |
+| Action | Keyboard and mouse | Touch | Gamepad |
+|---|---|---|---|
+| Move | WASD or arrows | Left thumb | Left stick |
+| Aim and shoot | Mouse, hold the left button | Right thumb | Right stick |
+| Dash | Space or Shift | Dash button | A or right trigger |
+| Flare | E or right mouse button | Flare button | X or left trigger |
+| Choose an upgrade | Click, 1 to 3, or left/right and Enter | Tap | Left stick or D-pad, then A |
+| Pause | Esc or P | Pause button | Start |
+| Restart after death | Click, Space or Enter | Tap | A |
+
+Settings: music and effects volume, screen shake, reduced flashing, high-contrast enemies and auto-fire.
 
 ## Run, test and build
 

@@ -115,7 +115,7 @@ export class Screens {
           ${sliderRow('effects', 'Effects')}
           ${switchRow('highContrast', 'High-contrast enemies')}
           <button class="setting" data-setting="shake"><span>Screen shake</span><b></b></button>
-          ${switchRow('autoFire', 'Auto-fire', 'Shoots at enemies in your sights')}
+          ${switchRow('autoFire', 'Auto-fire', perDevice('Shoots at enemies in your sights', 'Aims for you while the right thumb rests', 'Aims for you while the right stick rests'))}
         </div>
         <button data-action="closeSettings">Done</button>
       </div>
@@ -139,7 +139,7 @@ export class Screens {
         <div class="cards"></div>
         <p class="soft">${perDevice('Click a card or press 1, 2 or 3', 'Tap a card', 'Choose with the left stick, then press A')}</p>
       </div>
-      <div class="screen" data-screen="over">
+      <div class="screen dim" data-screen="over">
         <h2 data-cause></h2>
         <p class="record" hidden></p>
         ${RESULTS}
@@ -206,10 +206,11 @@ export class Screens {
     for (const el of this.root.querySelectorAll<HTMLElement>('[data-screen]')) {
       el.hidden = !el.dataset.screen!.split(' ').includes(name);
     }
+    if (name !== 'playing') this.hint.hidden = true;
     (document.activeElement as HTMLElement | null)?.blur();
     // Cards are not focused on their own: a late press of Space must not pick one.
     if (name === 'levelUp') return;
-    this.root.querySelector<HTMLElement>(`.screen[data-screen="${name}"] button`)?.focus({ preventScroll: true });
+    this.root.querySelector<HTMLElement>(`.screen[data-screen="${name}"] :is(button, input)`)?.focus({ preventScroll: true });
   }
 
   showBest(best: Best): void {
