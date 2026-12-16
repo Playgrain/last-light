@@ -11,6 +11,8 @@ export interface ScreenActions {
   start: () => void;
   resume: () => void;
   quit: () => void;
+  /** Leaves for the Playgrain homepage. */
+  home: () => void;
   goOn: () => void;
   pause: () => void;
   openSettings: () => void;
@@ -108,6 +110,7 @@ export class Screens {
           </div>
           <p class="best" hidden></p>
         </div>
+        <button class="quiet home" data-action="home">Back to Playgrain</button>
       </div>
       <div class="screen dim" data-screen="settings" role="dialog" aria-label="Settings">
         <h2>Settings</h2>

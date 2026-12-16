@@ -568,6 +568,14 @@ button.quiet {
   color: var(--core);
 }
 
+button.home {
+  position: absolute;
+  top: max(calc(18 * var(--u)), env(safe-area-inset-top));
+  left: max(calc(24 * var(--u)), env(safe-area-inset-left));
+  padding: 0 calc(24 * var(--u));
+  font-size: max(14px, calc(18 * var(--u)));
+}
+
 button:hover {
   filter: brightness(1.1);
 }

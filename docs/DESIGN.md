@@ -332,3 +332,4 @@ Start now with milestone 1. First give me a plan of no more than 10 lines, then 
 | 6 | Shots cost 1.35 light, not 1.5 | Same reason. A miss still hurts, but a few of them no longer end the run. |
 | 6 | Relighting gives 30 light, not 20 | Same reason. With 20, two hits put you back in Last Light. |
 | 6 | Quick Match also makes shots 5% cheaper per level | It was a trap: firing faster burned light faster, and bots that always took it won less than half as often. |
+| After 6 | The title screen has a button back to the Playgrain homepage | Requested. The homepage can be a Home Screen app, which has no browser back button. |

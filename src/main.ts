@@ -56,6 +56,8 @@ const screens = new Screens(ui, settings, {
   quit: () => {
     if (state !== 'victory' || victoryReady()) quit();
   },
+  // The homepage is one folder up.
+  home: () => location.assign('../'),
   goOn,
   choose,
   pause,
