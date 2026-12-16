@@ -579,13 +579,12 @@ button:focus-visible,
 }
 
 .maker {
-  position: absolute;
-  left: calc(24 * var(--u));
-  bottom: calc(24 * var(--u));
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: calc(10 * var(--u));
-  font-size: max(13px, calc(16 * var(--u)));
+  font-size: max(15px, calc(24 * var(--u)));
+  font-weight: 700;
 }
 
 .maker img {

@@ -97,7 +97,10 @@ export class Screens {
         <button class="hud-pause" data-action="pause" tabindex="-1" aria-label="Pause"><i></i><i></i></button>
       </div>
       <div class="screen title" data-screen="title">
-        <h1>Last Light</h1>
+        <div class="name">
+          <p class="maker"><img src="./icon.svg" alt="" />Playgrain</p>
+          <h1>Last Light</h1>
+        </div>
         <div>
           <div class="row">
             <button data-action="start">Play</button>
@@ -105,7 +108,6 @@ export class Screens {
           </div>
           <p class="best" hidden></p>
         </div>
-        <div class="maker"><img src="./icon.svg" alt="" />A Playgrain game</div>
       </div>
       <div class="screen dim" data-screen="settings" role="dialog" aria-label="Settings">
         <h2>Settings</h2>

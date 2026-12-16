@@ -195,7 +195,7 @@ This matters as much as the rules:
 
 ## 10. Screens
 
-- **Title:** the game name lit by a flickering lantern that follows the pointer, "Play", "Settings", best time and best score. Show the Playgrain icon with "A Playgrain game" in a corner. No separate splash screen.
+- **Title:** the game name lit by a flickering lantern that follows the pointer, "Play", "Settings", best time and best score. Show the Playgrain icon and "Playgrain" just above the game name. No separate splash screen.
 - **First run:** teach by playing, with short hints that disappear once done: move, shoot, "Shooting burns your light", collect embers, dash. No tutorial pages.
 - **In game:** keep it minimal. The lantern itself shows your light, backed by a thin light bar. Also show the timer, level bar, score, and dash and flare cooldowns near the player or in the corners.
 - **Pause:** resume, restart, settings, quit to title, and the upgrades taken so far.
