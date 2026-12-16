@@ -10,6 +10,8 @@ import { createEnemy, removeDead, stepContacts, stepEnemies } from './enemies.ts
 import { Grid } from './grid.ts';
 import { createBloom, createEmber, stepBlooms, stepEmbers } from './pickups.ts';
 import { createFire, createOrb, stepFireflies, stepFires, stepOrbs } from './hazards.ts';
+import { stepLesson } from './lesson.ts';
+import type { Lesson } from './lesson.ts';
 import { createPlayer, stepLantern, stepPlayer } from './player.ts';
 import { Pool } from './pool.ts';
 import { Rng } from './rng.ts';
@@ -86,6 +88,8 @@ export class World {
   bloomTimer = BLOOM.interval;
   surging = false;
   deathCause: DeathCause = 'dark';
+  /** Set during the introduction of the first run. */
+  lesson: Lesson | null = null;
   /** Debug only: hits are ignored and light never reaches 0. */
   godMode = false;
 
@@ -103,7 +107,7 @@ export class World {
   step(): void {
     this.rememberPositions();
     if (!this.player.alive || this.offers || this.won) return;
-    this.time += SIM.step;
+    if (!this.lesson) this.time += SIM.step;
 
     this.dimmed = Math.max(0, this.dimmed - SIM.step);
     if (!this.boss && this.time >= this.nextBossAt) startBoss(this);
@@ -129,6 +133,7 @@ export class World {
     }
     stepLantern(this);
     stepCamera(this.camera, this.player.x, this.player.y, this.commands.aimX, this.commands.aimY);
+    stepLesson(this);
   }
 
   private rebuildGrid(): void {

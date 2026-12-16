@@ -105,9 +105,41 @@ body {
   background: rgb(11 8 32 / 0.72);
   font-size: max(15px, calc(24 * var(--u)));
   font-weight: 600;
-  white-space: nowrap;
+  width: max-content;
+  max-width: 62%;
+  text-align: center;
+  text-wrap: balance;
   transform: translateX(-50%);
   animation: appear 0.3s ease-out;
+}
+
+button.hud-skip {
+  position: absolute;
+  top: calc(16 * var(--u));
+  left: max(calc(20 * var(--u)), env(safe-area-inset-left));
+  min-height: max(44px, calc(44 * var(--u)));
+  padding: 0 calc(20 * var(--u));
+  font-size: max(14px, calc(18 * var(--u)));
+  pointer-events: auto;
+}
+
+/* The introduction: only the light bar and the skills, with a ring around what is being explained. */
+#ui:is(:not([data-lesson]), [data-lesson='']) .hud-skip,
+#ui:is([data-lesson='move'], [data-lesson='shoot'], [data-lesson='ember'], [data-lesson='light']) .hud-skills,
+#ui[data-lesson='dash'] [data-skill='flare'],
+#ui[data-lesson]:not([data-lesson='']) :is(.hud-time, .hud-score, .hud-level) {
+  display: none;
+}
+
+#ui:is([data-lesson='ember'], [data-lesson='light']) .hud .hud-track,
+#ui[data-lesson='dash'] [data-skill='dash'],
+#ui[data-lesson='flare'] [data-skill='flare'] {
+  outline: 3px solid var(--core);
+  outline-offset: 4px;
+}
+
+#ui:is([data-lesson='ember'], [data-lesson='light']) .hud .hud-track {
+  height: max(8px, calc(12 * var(--u)));
 }
 
 .hud-skills {

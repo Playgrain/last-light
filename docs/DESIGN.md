@@ -196,7 +196,7 @@ This matters as much as the rules:
 ## 10. Screens
 
 - **Title:** the game name lit by a flickering lantern that follows the pointer, "Play", "Settings", best time and best score. Show the Playgrain icon and "Playgrain" just above the game name. No separate splash screen.
-- **First run:** teach by playing, with short hints that disappear once done: move, shoot, "Shooting burns your light", collect embers, dash. No tutorial pages.
+- **First run:** a playable introduction of about 30 seconds, shown only once: move, shoot a Shade, collect its ember, what light means, dash, flare. Each step ends when the player has done it. The clock stands still, the lantern cannot go out, and nothing counts. It can be skipped, and flows straight into the real run. No tutorial pages.
 - **In game:** keep it minimal. The lantern itself shows your light, backed by a thin light bar. Also show the timer, level bar, score, and dash and flare cooldowns near the player or in the corners.
 - **Pause:** resume, restart, settings, quit to title, and the upgrades taken so far.
 - **Settings:** music volume, effects volume, screen shake (off, low, full), reduced flashing, high-contrast enemies, and auto-fire.
@@ -332,4 +332,5 @@ Start now with milestone 1. First give me a plan of no more than 10 lines, then 
 | 6 | Shots cost 1.35 light, not 1.5 | Same reason. A miss still hurts, but a few of them no longer end the run. |
 | 6 | Relighting gives 30 light, not 20 | Same reason. With 20, two hits put you back in Last Light. |
 | 6 | Quick Match also makes shots 5% cheaper per level | It was a trap: firing faster burned light faster, and bots that always took it won less than half as often. |
+| After 6 | The first run starts with a playable introduction instead of hints during the fight. It also teaches the flare | Requested. The hints competed with real enemies, and the flare was never explained. |
 | After 6 | The title screen has a button back to the Playgrain homepage | Requested. The homepage can be a Home Screen app, which has no browser back button. |

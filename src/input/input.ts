@@ -2,7 +2,7 @@ import { STICK, VIEW } from '../config.ts';
 import type { Stage } from '../render/stage.ts';
 import type { World } from '../sim/world.ts';
 import type { Settings } from '../storage.ts';
-import type { Device } from '../ui/hints.ts';
+import type { Device } from '../ui/lessonText.ts';
 import { findTarget } from './autofire.ts';
 import { Pad } from './gamepad.ts';
 import { Stick } from './touch.ts';

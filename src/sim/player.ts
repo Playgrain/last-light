@@ -1,4 +1,4 @@
-import { BOSS, DASH, FLARE, LAST_LIGHT, LIGHT, PLAYER, SHOT, SIM, TRAIL } from '../config.ts';
+import { BOSS, DASH, FLARE, LAST_LIGHT, LESSON, LIGHT, PLAYER, SHOT, SIM, TRAIL } from '../config.ts';
 import { keepInArena, pushOutOfObstacles } from './arena.ts';
 import { fireBolt } from './bolts.ts';
 import { damageBoss } from './boss.ts';
@@ -85,7 +85,8 @@ export function loseLight(w: World, amount: number, cause: DeathCause): void {
     die(w, cause);
     return;
   }
-  p.light = Math.max(w.godMode ? LIGHT.minAfterSpend : 0, p.light - amount);
+  const least = w.lesson ? LESSON.lightFloor : w.godMode ? LIGHT.minAfterSpend : 0;
+  p.light = Math.max(least, p.light - amount);
   if (p.light <= 0) enterLastLight(w);
 }
 
@@ -220,7 +221,10 @@ export function stepPlayer(w: World): void {
 
 export function stepLantern(w: World): void {
   const p = w.player;
-  if (p.alive) {
+  if (w.lesson) {
+    // Only shots, skills and hits cost light here, and there is always enough left for a flare.
+    p.light = Math.max(LESSON.lightFloor, p.light);
+  } else if (p.alive) {
     if (p.lastLight > 0) {
       p.lastLight -= SIM.step;
       if (p.lastLight <= 1e-9) die(w, 'dark');

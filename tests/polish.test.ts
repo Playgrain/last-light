@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { dangerLevel } from '../src/audio/music.ts';
-import { AUTO_FIRE, HINTS, QUALITY, SIM } from '../src/config.ts';
+import { AUTO_FIRE, QUALITY } from '../src/config.ts';
 import { findTarget } from '../src/input/autofire.ts';
 import { deadZone } from '../src/input/gamepad.ts';
 import { Quality } from '../src/render/quality.ts';
 import { spawnEnemy } from '../src/sim/enemies.ts';
 import { World } from '../src/sim/world.ts';
-import { loadBest, loadHints, loadSettings, recordRun, saveHints, saveSettings } from '../src/storage.ts';
-import { Hints } from '../src/ui/hints.ts';
+import { loadBest, loadSettings, loadTaught, recordRun, saveSettings, saveTaught } from '../src/storage.ts';
 
 function fake(initial: string | null = null): () => Storage {
   let data = initial;
@@ -22,17 +21,18 @@ function quietWorld(): World {
 }
 
 describe('settings', () => {
-  it('keeps settings, hints and records apart', () => {
+  it('keeps settings, the finished lesson and records apart', () => {
     const storage = fake();
     const settings = loadSettings(false, storage);
     settings.music = 0.2;
     settings.shake = 'off';
     settings.autoFire = true;
     saveSettings(settings, storage);
-    saveHints(3, storage);
+    expect(loadTaught(storage)).toBe(false);
+    saveTaught(storage);
     recordRun({ time: 60, score: 700 }, storage);
     expect(loadSettings(false, storage)).toEqual(settings);
-    expect(loadHints(storage)).toBe(3);
+    expect(loadTaught(storage)).toBe(true);
     expect(loadBest(storage)).toEqual({ time: 60, score: 700 });
   });
 
@@ -49,7 +49,14 @@ describe('settings', () => {
       expect(loadSettings(false, fake(data))).toEqual(normal);
     }
     expect(loadSettings(false, fake('{"settings":{"music":40,"effects":-2}}'))).toMatchObject({ music: 1, effects: 0 });
-    expect(loadHints(fake('{"hints":"many"}'))).toBe(0);
+    expect(loadTaught(fake('{"taught":"yes","hints":"many"}'))).toBe(false);
+  });
+});
+
+describe('the finished lesson', () => {
+  it('is not shown again to players who finished the hints of version 1.0', () => {
+    expect(loadTaught(fake('{"hints":4}'))).toBe(false);
+    expect(loadTaught(fake('{"hints":5}'))).toBe(true);
   });
 });
 
@@ -115,43 +122,6 @@ describe('auto-fire', () => {
     const w = quietWorld();
     spawnEnemy(w, 'shade', w.player.x + AUTO_FIRE.range + 60, w.player.y);
     expect(findTarget(w, null)).toBeNull();
-  });
-});
-
-describe('first-run hints', () => {
-  it('moves on when each action is done', () => {
-    const w = quietWorld();
-    const h = new Hints(0);
-    const go = (seconds: number) => {
-      for (let i = 0; i < Math.round(seconds / SIM.step); i++) {
-        w.step();
-        h.step(w, SIM.step);
-        w.events.length = 0;
-      }
-    };
-    go(3);
-    expect(h.text('keys')).toContain('WASD');
-    expect(h.text('pad')).toContain('stick');
-    w.commands.moveX = 1;
-    go(1);
-    expect(h.done).toBe(1);
-    w.commands.fire = true;
-    go(1);
-    expect(h.text('touch')).toBe('Shooting burns your light');
-    w.commands.fire = false;
-    go(HINTS.read + 0.1);
-    expect(h.done).toBe(3);
-    w.embersTaken = 1;
-    go(HINTS.minimum + 0.1);
-    expect(h.done).toBe(4);
-    w.commands.dash = true;
-    go(0.1);
-    expect(h.finished).toBe(true);
-    expect(h.text('keys')).toBe('');
-  });
-
-  it('stays finished on later runs', () => {
-    expect(new Hints(99).finished).toBe(true);
   });
 });
 

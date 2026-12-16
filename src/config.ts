@@ -417,9 +417,14 @@ export const AUTO_FIRE = {
   slack: 10, // u beside a target that still counts as aiming at it
 };
 
-export const HINTS = {
-  walk: 150, // u to walk
-  shots: 3, // count
-  read: 3.5, // s that "Shooting burns your light" stays up
-  minimum: 2, // s the ember hint stays up at least
+/** The playable introduction at the start of the first run. */
+export const LESSON = {
+  walk: 260, // u to walk
+  shadeDistance: 400, // u from the player to the first Shade, just outside the light
+  minimum: 2.5, // s the ember step stays up at least
+  read: 5.5, // s the explanation of light stays up
+  ring: 4, // Shades around the player before the flare
+  ringDistance: 240, // u, inside the reach of the flare
+  lightFloor: 40, // light the lantern never stays below
+  ready: 3, // s the last message stays up, in the real run
 };

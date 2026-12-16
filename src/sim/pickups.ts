@@ -119,8 +119,8 @@ export function stepEmbers(w: World): void {
       m.vx += ((dx / dist) * speed - m.vx) * k;
       m.vy += ((dy / dist) * speed - m.vy) * k;
     } else {
-      // Embers never fade while one of them is the only way to survive.
-      if (p.lastLight <= 0) m.life -= dt;
+      // Embers never fade while one of them is the only way to survive, or to go on with the lesson.
+      if (p.lastLight <= 0 && !w.lesson) m.life -= dt;
       if (m.life <= 0) {
         w.embers.removeAt(i);
         continue;

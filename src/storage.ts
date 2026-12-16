@@ -1,5 +1,5 @@
 /**
- * Best results, settings and finished hints in localStorage, as one JSON object.
+ * Best results, settings and the finished lesson in localStorage, as one JSON object.
  * Every failure is survivable: the game just forgets.
  */
 export interface Best {
@@ -78,11 +78,13 @@ export function saveSettings(settings: Settings, storage = local): void {
   write(storage, { settings });
 }
 
-/** How many of the first-run hints are done. */
-export function loadHints(storage = local): number {
-  return Math.floor(amount(read(storage).hints));
+/** True once the introduction was finished or skipped. */
+export function loadTaught(storage = local): boolean {
+  const { taught, hints } = read(storage);
+  // Version 1.0 counted 5 text hints instead. Who finished those knows the game.
+  return taught === true || amount(hints) >= 5;
 }
 
-export function saveHints(hints: number, storage = local): void {
-  write(storage, { hints });
+export function saveTaught(storage = local): void {
+  write(storage, { taught: true });
 }

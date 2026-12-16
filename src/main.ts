@@ -1,7 +1,7 @@
 import { Audio } from './audio/audio.ts';
 import { clarityOf, dangerLevel } from './audio/music.ts';
 import type { Mood } from './audio/music.ts';
-import { BOSS, ENEMIES, FEEL, LEVEL, MUSIC, SIM, VIEW } from './config.ts';
+import { BOSS, ENEMIES, FEEL, LESSON, LEVEL, MUSIC, SIM, VIEW } from './config.ts';
 import type { EnemyKind } from './config.ts';
 import { Input } from './input/input.ts';
 import { Fx } from './render/fx.ts';
@@ -10,11 +10,12 @@ import { Renderer } from './render/renderer.ts';
 import { Stage } from './render/stage.ts';
 import { continueIntoNight } from './sim/boss.ts';
 import { spawnEnemy } from './sim/enemies.ts';
+import { beginLesson, endLesson } from './sim/lesson.ts';
 import { chooseUpgrade } from './sim/upgrades.ts';
 import { World } from './sim/world.ts';
-import { loadBest, loadHints, loadSettings, recordRun, saveHints, saveSettings } from './storage.ts';
+import { loadBest, loadSettings, loadTaught, recordRun, saveSettings, saveTaught } from './storage.ts';
 import type { DebugPanel } from './ui/debug.ts';
-import { Hints } from './ui/hints.ts';
+import { lessonText, READY } from './ui/lessonText.ts';
 import { Screens } from './ui/screens.ts';
 import type { ScreenName } from './ui/screens.ts';
 
@@ -22,7 +23,6 @@ const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const stage = new Stage(document.querySelector<HTMLElement>('#stage')!, canvas);
 const ui = document.querySelector<HTMLElement>('#ui')!;
 const settings = loadSettings(matchMedia('(prefers-reduced-motion: reduce)').matches);
-const hints = new Hints(loadHints());
 const audio = new Audio();
 const fx = new Fx(settings);
 const quality = new Quality();
@@ -43,6 +43,8 @@ let diedAt = 0; // ms
 let offeredAt = 0; // ms
 let dawnTimer = 0; // s since the boss fell
 let victoryAt = 0; // ms
+let taught = loadTaught();
+let graduated = false; // this run began with the whole introduction
 
 const renderer = new Renderer(stage, fx, quality, world);
 const screens = new Screens(ui, settings, {
@@ -73,6 +75,7 @@ const screens = new Screens(ui, settings, {
     if (name === 'effects') audio.sample();
   },
   skill: (name) => input.press(name),
+  skipLesson,
 });
 const input = new Input(stage, ui, settings, (device) => (ui.dataset.device = device));
 audio.setVolumes(settings.music, settings.effects);
@@ -92,8 +95,9 @@ function setState(next: ScreenName): void {
 
 /** Replaces the world. An abandoned run still counts for the records. */
 function newWorld(): void {
-  if (state === 'paused') recordRun(world);
+  if (state === 'paused' && !world.lesson) recordRun(world);
   renderer.titleLantern = null;
+  graduated = false;
   const seed = newSeed();
   world = new World(seed, stage.viewWidth);
   renderer.setWorld(world, seed);
@@ -104,9 +108,29 @@ function newWorld(): void {
 
 function start(): void {
   newWorld();
+  if (!taught) beginLesson(world);
   audio.unlock();
   audio.relight();
   setState('playing');
+}
+
+function skipLesson(): void {
+  if (state !== 'playing') return;
+  endLesson(world);
+  finishLesson();
+}
+
+/** The introduction is shown only once. */
+function finishLesson(): void {
+  if (taught || world.lesson) return;
+  taught = true;
+  saveTaught();
+}
+
+/** The introduction, then a short send-off in the real run. */
+function hintText(): string {
+  if (world.lesson) return lessonText(world.lesson.step, input.device);
+  return graduated && world.time < LESSON.ready ? READY : '';
 }
 
 function quit(): void {
@@ -226,6 +250,7 @@ function stepPadMenu(): void {
   for (const press of input.pad.menu) {
     if (press === 'pause' && state === 'playing') pause();
     else if (press === 'pause' && state === 'paused') resume();
+    else if (press === 'back' && world.lesson && state === 'playing') skipLesson();
     else if (state === 'playing' || state === 'dawn') continue;
     else if (press === 'back') goBack();
     else if (press === 'confirm') {
@@ -244,7 +269,10 @@ function goBack(): void {
 }
 
 function handleEvents(): void {
-  if (hints.step(world, SIM.step)) saveHints(hints.done);
+  if (!taught && !world.lesson) {
+    graduated = true;
+    finishLesson();
+  }
   for (const e of world.events) {
     fx.handle(e);
     audio.handle(e, world.player.x);
@@ -298,7 +326,7 @@ function frame(now: number): void {
     audio.update(world);
     screens.updateHud(world);
     // The steps above may have opened another screen, such as the level-up cards.
-    if (state === 'playing') screens.showHint(hints.text(input.device));
+    if (state === 'playing') screens.showHint(hintText());
   }
   audio.playMusic(mood());
   renderer.draw(Math.min(1, accumulator / SIM.step));
@@ -332,6 +360,8 @@ addEventListener('keydown', (e) => {
     if (restartAllowed()) start();
     return;
   }
+  // Before the line that starts a run, so one press cannot do both.
+  if (e.code === 'Enter' && world.lesson) skipLesson();
   const onControl = document.activeElement instanceof HTMLButtonElement;
   if (confirm && state === 'title' && !onControl) start();
   if (state === 'playing' || state === 'dawn') return;

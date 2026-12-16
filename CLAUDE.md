@@ -26,7 +26,7 @@ Balance bots are only a rough guide: without a reaction delay they play far bett
 - `src/input/`: keyboard, mouse, touch and gamepad. Writes `world.commands`. Bots write the same object. `input.device` is what the player used last.
 - `src/ui/`: HTML over the canvas. `debug.ts` is loaded only in development.
 - `src/render/quality.ts`: draws less when frames run slow.
-- `src/storage.ts`: best results, settings and finished hints in localStorage, as one object. Must never throw.
+- `src/storage.ts`: best results, settings and the finished introduction in localStorage, as one object. Must never throw.
 - `src/main.ts`: fixed-step loop, screen state, and passing events along.
 
 The sim reports what happened through `world.events`. `main.ts` hands each event to effects and sound, then empties the list.
@@ -45,6 +45,7 @@ The camera lives in the sim because spawn points depend on what is visible. Shak
 - Never read an upgradable number from `config.ts` directly. Use the functions in `sim/upgrades.ts` (`fireRate(w)`, `maxLight(w)`).
 - While `world.offers` is set, `step()` does nothing until `chooseUpgrade()` is called.
 - The boss is `world.boss`, not an enemy in the pool. Anything that damages enemies must also call `damageBoss()`.
+- `world.lesson` is set during the one-time introduction (`sim/lesson.ts`, texts in `ui/lessonText.ts`). It stops the clock, spawning, drain and death. CSS shows and hides HUD parts through `data-lesson`. To see it again, remove `last-light` from localStorage.
 - `world.won` freezes the world until `continueIntoNight()`. `main.ts` plays freeze, dawn and victory screen in that time.
 - Settings are one shared object, changed in place by `Screens`. Effects and rendering read it as `fx.settings`.
 - Text that depends on the input device uses `perDevice()` in `screens.ts`; CSS shows the right part through `data-device`.

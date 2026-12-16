@@ -22,6 +22,7 @@ export interface ScreenActions {
   /** An on-screen button was touched. */
   skill: (name: 'dash' | 'flare') => void;
   choose: (index: number) => void;
+  skipLesson: () => void;
 }
 
 export function formatTime(seconds: number): string {
@@ -92,6 +93,7 @@ export class Screens {
         <div class="hud-score">0</div>
         <div class="hud-call" role="status" hidden></div>
         <div class="hud-hint" role="status" hidden></div>
+        <button class="quiet hud-skip" data-action="skipLesson" tabindex="-1">Skip intro${perDevice(' <b>Enter</b>', '', ' <b>B</b>')}</button>
         <div class="hud-skills">
           <button class="skill" data-skill="dash" tabindex="-1"><i></i><span>${perDevice('<b>Space</b> ', '', '<b>A</b> ')}Dash</span></button>
           <button class="skill" data-skill="flare" tabindex="-1"><i></i><span>${perDevice('<b>E</b> ', '', '<b>X</b> ')}Flare</span></button>
@@ -332,6 +334,9 @@ export class Screens {
   }
 
   updateHud(w: World): void {
+    // The style sheet hides what the introduction does not cover yet, and points at what it explains.
+    const lesson = w.lesson?.step ?? '';
+    if (this.root.dataset.lesson !== lesson) this.root.dataset.lesson = lesson;
     const time = formatTime(w.time);
     this.updateCall(w);
     if (time !== this.shownTime) this.time.textContent = this.shownTime = time;
